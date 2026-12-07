@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 import { useAdminSession } from "./AdminSession";
 import { BRIDGE_LABEL, useBridgeMonitor } from "./BridgeMonitor";
-import { IconClose, IconCube, IconDashboard, IconLogs, IconMenu, IconSignOut, IconSwarm } from "./AdminIcons";
+import { IconClose, IconCube, IconDashboard, IconLogs, IconMenu, IconSignOut, IconSwarm, IconWords } from "./AdminIcons";
 import { useSwarms } from "./useSwarms";
 
 /*
@@ -25,6 +25,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/admin", label: "Overview", exact: true, icon: <IconDashboard /> },
       { href: "/admin/swarms", label: "Swarms", icon: <IconSwarm /> },
+      { href: "/admin/words", label: "Words", icon: <IconWords /> },
       { href: "/admin/logs", label: "Logs", icon: <IconLogs /> },
     ],
   },

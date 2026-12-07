@@ -19,6 +19,7 @@
 | `/host/[code]` | Hostscherm (projector): lobby, rondes en eindscherm (Play again / Change game mode) |
 | `/host/[code]/room` | 3D-zwerm op een tweede scherm, als stand-in voor de echte drones |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
+| `/admin/words` | Woordenlijst van de game (tabel `words`): woorden toevoegen (één per regel of met komma's), zoeken en verwijderen. De host leest de lijst bij de start van elke game; minder dan 3 woorden of geen Supabase: de ingebouwde lijst uit `lib/mocks.ts` |
 | `/admin/sim` | 3D-sim en operator-tab. Loopt er een game, dan toont de sim die vanzelf (geen code ingeven): het hostscherm meldt zich via Presence op `swarm:{swarmId}`, de drones van die swarm vliegen de tekening en keren na de ronde terug naar standby; de noodstop hier stopt ook de game. Meerdere games tegelijk: kies er een in de balk boven de sim. Geen game: de demo-swarm met Demo round (mock-tekening, crash, mock-bridge). Noodstop: spatiebalk of de knop in de toolbar |
 
 ### API
@@ -27,6 +28,9 @@
 |---|---|
 | `GET /api/swarms` | Alle swarms met hun drones: `{ ok, swarms: [{ id, name, bridge_id, created_at, drones: [{ id, name, type, uri }] }] }` |
 | `POST /api/swarms` | Nieuwe swarm uit een CSV. **Alleen als admin** (anders `401`). Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+| `GET /api/words` | Alle woorden: `{ ok, words: [{ id, word, created_at }] }` |
+| `POST /api/words` | Woorden toevoegen. **Alleen als admin**. Body: `{ words: string[] }` (max. 500). Woorden worden lowercase en getrimd; bestaande woorden worden overgeslagen. Antwoord `{ ok, added, skipped }`, of `422 { ok: false, message, invalid }` bij ongeldige woorden (enkel letters, cijfers, spaties, `-` en `'`, max. 30 tekens) |
+| `DELETE /api/words` | Woorden verwijderen. **Alleen als admin**. Body: `{ ids: number[] }`. Antwoord `{ ok, deleted }` |
 | `GET /api/admin/session` | Ben je ingelogd als admin? `{ ok, admin }` |
 | `POST /api/admin/session` | Inloggen met `{ pin }`: zet een httpOnly-cookie (12 uur geldig). Foute pincode: `401` |
 | `DELETE /api/admin/session` | Uitloggen |
