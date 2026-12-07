@@ -14,6 +14,7 @@ class Drone(ABC):
         self.name = name
         self.battery = 0.0  # volts, like the mock bridge in the web app (3.0 V empty, 4.2 V full)
         self.rssi: float | None = None
+        self.stopped = False  # after an emergency stop: no commands until the bridge restarts
 
     @abstractmethod
     def connect(self) -> None: ...
@@ -24,10 +25,19 @@ class Drone(ABC):
     @abstractmethod
     def is_connected(self) -> bool: ...
 
+    def reconnect(self) -> None:
+        self.close()
+        self.connect()
+
+    def emergency_stop(self) -> str:
+        self.stopped = True
+        return self._dry_run("EMERGENCY STOP")
+
     # What the app shows in the operator tab: status, battery and signal (drone_telemetry in types.ts).
     def telemetry(self) -> dict:
+        status = "landed" if self.stopped else "standby"
         return {
-            "status": "standby" if self.is_connected() else "disconnected",
+            "status": status if self.is_connected() else "disconnected",
             "battery": round(self.battery, 2),
             "rssi": self.rssi,
         }
@@ -62,8 +72,14 @@ class MockRealDrone(Drone):
         print(f"{self.name} connected (mock)", flush=True)
 
     def close(self):
+        if self.connected:
+            self.connected = False
+            print(f"{self.name} disconnected (mock)", flush=True)
+
+    def drop(self):
+        """Simulates a lost connection (cable out, drone off), so reconnect can be tested without hardware."""
         self.connected = False
-        print(f"{self.name} disconnected (mock)", flush=True)
+        print(f"{self.name} connection lost (mock)", flush=True)
 
     def is_connected(self):
         return self.connected
@@ -119,6 +135,9 @@ class RealDrone(Drone):
 
     def close(self):
         if self.scf:
-            self.scf.close_link()
+            try:
+                self.scf.close_link()
+            except Exception:  # noqa: BLE001 - the link may already be gone
+                pass
             self.scf = None
             print(f"{self.name} disconnected", flush=True)
