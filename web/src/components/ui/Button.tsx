@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "./cn";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "cyan" | "pink";
 type ButtonSize = "md" | "lg";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -11,16 +11,35 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-brand text-on-brand border-transparent",
-  secondary: "bg-surface-raised text-ink border-line-strong",
-  ghost: "bg-transparent text-ink border-transparent enabled:hover:bg-surface-raised",
-  danger: "bg-danger-soft text-danger border-danger",
+  primary: "bg-primary text-ink",
+  secondary: "bg-paper text-ink",
+  ghost: "bg-transparent text-on-sky border-transparent shadow-none enabled:hover:bg-sky-raised",
+  danger: "bg-danger text-ink",
+  cyan: "bg-cyan text-ink",
+  pink: "bg-pink text-ink",
 };
 
 const sizes: Record<ButtonSize, string> = {
-  md: "min-h-tap-min px-6 text-label",
-  lg: "min-h-tap-lg px-8 text-[18px] leading-6 font-semibold",
+  md: "min-h-tap-min px-6 text-[18px] leading-6",
+  lg: "min-h-tap-lg px-8 text-[24px] leading-7",
 };
+
+export const buttonClasses = ({
+  variant = "secondary",
+  size = "md",
+  block = false,
+}: { variant?: ButtonVariant; size?: ButtonSize; block?: boolean } = {}) =>
+  cn(
+    "inline-flex items-center justify-center gap-2 rounded-md border-3 border-ink font-display tracking-[0.02em] select-none cursor-pointer",
+    "shadow-chunky transition-[transform,box-shadow,filter] duration-100 ease-out",
+    "hover:-translate-y-0.5 hover:shadow-chunky-lg hover:brightness-105",
+    "active:translate-y-[5px] active:shadow-none",
+    "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-chunky disabled:active:translate-y-0 disabled:active:shadow-chunky",
+    variants[variant],
+    variant === "ghost" && "border-transparent shadow-none hover:shadow-none active:translate-y-0",
+    sizes[size],
+    block && "w-full",
+  );
 
 export function Button({
   variant = "secondary",
@@ -30,20 +49,5 @@ export function Button({
   className,
   ...props
 }: ButtonProps) {
-  return (
-    <button
-      type={type}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-md border font-sans cursor-pointer select-none",
-        "transition-[transform,background-color] duration-120 ease-out enabled:active:scale-[0.97]",
-        "motion-reduce:transition-none motion-reduce:enabled:active:scale-100",
-        "disabled:cursor-not-allowed disabled:opacity-45",
-        variants[variant],
-        sizes[size],
-        block && "w-full",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <button type={type} className={cn(buttonClasses({ variant, size, block }), className)} {...props} />;
 }

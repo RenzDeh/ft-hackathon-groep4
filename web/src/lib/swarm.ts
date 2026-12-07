@@ -1,4 +1,5 @@
-import type { Point, Vec3 } from "./types";
+import { resample, totalLength } from "./resample";
+import type { Point, Stroke, Vec3 } from "./types";
 
 // The room in meters: x = width, y = height (up), z = depth (0 = the front wall, where the audience is).
 // The 3D sim uses the same ROOM, so the sim and the swarm share one room.
@@ -74,4 +75,119 @@ export function standbyPositions(count: number): Vec3[] {
     const row = Math.floor(i / cols);
     return [startX + col * gap, 0, backZ - row * gap];
   });
+}
+
+// Too close = inside an ellipse: wider sideways (minDistH) than vertically (minDistV),
+// because a drone pushes air down onto anything below it (downwash).
+export function tooClose(a: Vec3, b: Vec3): boolean {
+  const dh = Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const dy = a[1] - b[1];
+  return (dh / ROOM.minDistH) ** 2 + (dy / ROOM.minDistV) ** 2 < 1;
+}
+
+export function findConflicts(points: Vec3[]): [number, number][] {
+  const conflicts: [number, number][] = [];
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (tooClose(points[i], points[j])) conflicts.push([i, j]);
+    }
+  }
+  return conflicts;
+}
+
+// Keeps a point only if it is far enough from every point kept before it.
+// Returns indices, so the caller can keep the color that belongs to each point.
+export function conflictFreeIndices(points: Vec3[]): number[] {
+  const kept: number[] = [];
+  points.forEach((point, i) => {
+    if (kept.every((k) => !tooClose(points[k], point))) kept.push(i);
+  });
+  return kept;
+}
+
+// Removed points get no drone: those drones stay in standby.
+export function removeConflicts(points: Vec3[]): Vec3[] {
+  return conflictFreeIndices(points).map((i) => points[i]);
+}
+
+// Every drone needs at least this much line (meters), otherwise neighbours on a line fly too close.
+// A function, not a constant: resample.ts and swarm.ts import each other.
+export function minSpacing(): number {
+  return Math.max(ROOM.minDistH, ROOM.minDistV);
+}
+
+export type DroneAt = { id: string; position: Vec3 };
+export type Assignment = { droneId: string; target: Vec3 };
+export type Flight = Assignment & { color?: string; startAt: number };
+
+function distance3(a: Vec3, b: Vec3): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+// Each target gets the nearest drone that is still free. Same order as targets.
+export function assignGreedy(drones: DroneAt[], targets: Vec3[]): Assignment[] {
+  const free = [...drones];
+  const result: Assignment[] = [];
+  for (const target of targets) {
+    if (free.length === 0) break;
+    let best = 0;
+    for (let i = 1; i < free.length; i++) {
+      if (distance3(free[i].position, target) < distance3(free[best].position, target)) best = i;
+    }
+    result.push({ droneId: free[best].id, target });
+    free.splice(best, 1);
+  }
+  return result;
+}
+
+// One by one: the drone with the longest flight leaves first, the next one delayMs later.
+// startAt is in ms from the start of the build, so the caller adds its own clock.
+export function launchSchedule(
+  assignments: Assignment[],
+  drones: DroneAt[],
+  delayMs = 200,
+): Flight[] {
+  const home = new Map(drones.map((d) => [d.id, d.position]));
+  const flightLength = (a: Assignment) => distance3(home.get(a.droneId) ?? a.target, a.target);
+  return [...assignments]
+    .sort((a, b) => flightLength(b) - flightLength(a))
+    .map((a, i) => ({ ...a, startAt: i * delayMs }));
+}
+
+// Back to standby after a round: last out, first in, so nobody flies through the drawing.
+export function returnSchedule(flights: Flight[], drones: DroneAt[], delayMs = 200): Flight[] {
+  const home = new Map(drones.map((d) => [d.id, d.position]));
+  return [...flights]
+    .sort((a, b) => b.startAt - a.startAt)
+    .map((f, i) => ({ droneId: f.droneId, target: home.get(f.droneId) ?? f.target, startAt: i * delayMs }));
+}
+
+// The whole chain for one drawing: strokes -> points -> meters -> no conflicts -> drones -> schedule.
+// Drones without a point stay in standby (idle).
+export function planDrawing(
+  strokes: Stroke[],
+  drones: { id: string }[],
+  delayMs = 200,
+): { flights: Flight[]; idle: string[]; standby: DroneAt[] } {
+  const homes = standbyPositions(drones.length);
+  const standby = drones.map((d, i) => ({ id: d.id, position: homes[i] }));
+
+  // Never more drones than the line can hold at minimum spacing, otherwise #19 would cut holes in it.
+  const meters = totalLength(strokes) * canvasScale();
+  const count = Math.min(drones.length, Math.floor(meters / minSpacing()));
+
+  const points = resample(strokes, count);
+  const positions = points.map((p) => clampToRoom(canvasToRoom(p)));
+  const keep = conflictFreeIndices(positions);
+  const targets = keep.map((i) => positions[i]);
+  const colors = keep.map((i) => points[i].color);
+
+  const assignments = assignGreedy(standby, targets);
+  const color = new Map(assignments.map((a, i) => [a.droneId, colors[i]]));
+  const flights = launchSchedule(assignments, standby, delayMs).map((f) => ({
+    ...f,
+    color: color.get(f.droneId),
+  }));
+  const busy = new Set(flights.map((f) => f.droneId));
+  return { flights, idle: drones.filter((d) => !busy.has(d.id)).map((d) => d.id), standby };
 }
