@@ -112,7 +112,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-raised px-4 sm:px-6">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               ref={menuButton}
               type="button"
@@ -142,8 +142,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
 function Logo() {
   return (
     <Link href="/admin" className="flex items-center gap-2 rounded-md">
-      <span className="text-[22px] leading-7 font-bold tracking-tight text-primary-ui">Drone Draw</span>
-      <span className="rounded-pill bg-success-soft px-2 py-0.5 text-mono-sm font-semibold text-success">admin</span>
+      <span className="text-[22px] leading-7 font-bold tracking-tight whitespace-nowrap text-primary-ui">Drone Draw</span>
+      {/* Below sm the top bar is full: the sidebar (in the drawer) still shows it. */}
+      <span className="max-sm:hidden rounded-pill bg-success-soft px-2 py-0.5 text-mono-sm font-semibold text-success">admin</span>
     </Link>
   );
 }
@@ -231,7 +232,7 @@ const CHIP_TONE = {
   primary: "border-primary-ui/20 bg-primary-ui/10 text-primary-ui",
 };
 
-function Chip({ tone, label, value }: { tone: keyof typeof CHIP_TONE; label: string; value: string }) {
+function Chip({ tone, label, value }: { tone: keyof typeof CHIP_TONE; label: string; value: ReactNode }) {
   return (
     <span className={cn("inline-flex h-8 items-center gap-1.5 rounded-pill border px-3 text-ui-sm whitespace-nowrap", CHIP_TONE[tone])}>
       <span aria-hidden className="size-1.5 rounded-pill bg-current" />
@@ -246,7 +247,7 @@ function SystemChips() {
   const status = useSystemStatus();
   return (
     <div className="flex min-w-0 items-center gap-2" role="status" aria-label="System status">
-      {status.mock && <Chip tone="warning" label="Data" value="Mock data" />}
+      {status.mock && <Chip tone="warning" label="Data" value={<>Mock<span className="max-sm:sr-only"> data</span></>} />}
       <span className="hidden sm:inline-flex">
         <Chip tone={status.bridge.tone} label="Bridge" value={status.bridge.label} />
       </span>
