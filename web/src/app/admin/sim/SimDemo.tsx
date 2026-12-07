@@ -3,26 +3,20 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { cn } from "@/components/ui/cn";
-import { crashRandomDrone, type FlightEvent } from "@/components/sim/flight";
+import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmSim } from "@/components/sim/SwarmSim";
-import { createSwarm } from "@/lib/drone";
-import { mockDrones, mockStrokes } from "@/lib/mocks";
+import { createSwarm, type DroneLogInput } from "@/lib/drone";
+import { mockDrones, mockStrokes, mockSwarm } from "@/lib/mocks";
 import type { Stroke } from "@/lib/types";
 
 const NO_STROKES: Stroke[] = [];
-const EVENT_TEXT: Record<FlightEvent["type"], string> = {
-  crash: "Crash",
-  dropout: "Dropout",
-  takeover: "Takeover",
-  no_reserve: "No reserve",
-};
-const EVENT_STYLE: Record<FlightEvent["level"], string> = {
+const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
   info: "text-accent-ink",
   warn: "text-warning",
   error: "text-danger",
 };
 
-type LoggedEvent = { key: number; label: string; level: FlightEvent["level"]; message: string };
+type LoggedEvent = { key: number; label: string; level: DroneLogInput["level"]; message: string };
 
 /**
  * The sim with the mock swarm, and a Demo round button in its toolbar to play
@@ -37,10 +31,11 @@ export function SimDemo() {
   const panelId = useId();
   const drawing = strokes.length > 0;
 
-  const add = useCallback((label: string, level: FlightEvent["level"], message: string) => {
+  const add = useCallback((label: string, level: DroneLogInput["level"], message: string) => {
     setEvents((current) => [{ key: Date.now() + Math.random(), label, level, message }, ...current].slice(0, 3));
   }, []);
-  const log = useCallback((event: FlightEvent) => add(EVENT_TEXT[event.type], event.level, event.message), [add]);
+  // The drone_logs rows of lib/drone.ts, shown here instead of written to the database: this is mock data.
+  const log = useCallback((entry: DroneLogInput) => add(entry.type.replace("_", " "), entry.level, entry.message), [add]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,7 +47,9 @@ export function SimDemo() {
   }, [open]);
 
   function crash() {
-    if (!crashRandomDrone(swarm)) add("Demo", "warn", "No drone in the air to crash yet");
+    if (!crashRandomDrone(swarm, { swarmId: mockSwarm.id, log })) {
+      add("Demo", "warn", "No drone holds a point yet");
+    }
   }
 
   function reset() {
@@ -127,5 +124,5 @@ export function SimDemo() {
     </>
   );
 
-  return <SwarmSim drones={mockDrones} swarm={swarm} strokes={strokes} onEvent={log} toolbarActions={demo} />;
+  return <SwarmSim drones={mockDrones} swarm={swarm} strokes={strokes} onLog={log} toolbarActions={demo} />;
 }

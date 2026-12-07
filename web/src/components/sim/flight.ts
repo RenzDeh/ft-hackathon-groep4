@@ -1,4 +1,13 @@
-import { CRITICAL_BATTERY, LOW_BATTERY, type SwarmDrone } from "@/lib/drone";
+import {
+  CRITICAL_BATTERY,
+  handleFailure,
+  heldPoint,
+  LOW_BATTERY,
+  simulateCrash,
+  type DroneLogInput,
+  type SafetyContext,
+  type SwarmDrone,
+} from "@/lib/drone";
 import { resample, totalLength } from "@/lib/resample";
 import {
   assignGreedy,
@@ -17,18 +26,11 @@ import type { DroneCommandMessage, Stroke, Vec3 } from "@/lib/types";
  * The flight plan of the sim: turns a drawing into drone commands (the same
  * goTo, land and setLed a real drone gets) and gives them out on a timeline,
  * one drone after the other. Plain objects, no React: the sim calls update()
- * every frame.
+ * every frame. Crash, reserve drone and logging come from the safety code in
+ * lib/drone.ts (Renz); this file keeps track of which drone holds which point.
  */
 
 export type DroneCommand = DroneCommandMessage["command"];
-
-/** What happens during a flight, for the labels in the sim and the operator log. */
-export type FlightEvent = {
-  type: "crash" | "dropout" | "takeover" | "no_reserve";
-  level: "info" | "warn" | "error";
-  droneId: string;
-  message: string;
-};
 
 /** A drone that is shown with a label: the real one, a crashed one, or a reserve that took over a point. */
 export type DroneMark = "live" | "crashed" | "reserve";
@@ -82,16 +84,20 @@ function canFly(drone: SwarmDrone) {
 }
 
 /** A drone that can no longer hold its point: crashed, gone, landed or landing with an empty battery. */
-function lostReason(drone: SwarmDrone): string | null {
-  if (drone.status === "crashed") return "crashed";
-  if (drone.status === "disconnected") return "lost its connection";
-  if (drone.status === "landed") return "landed";
-  if (drone.battery < CRITICAL_BATTERY) return "is landing, battery empty";
-  return null;
+function isLost(drone: SwarmDrone) {
+  return (
+    drone.status === "crashed" ||
+    drone.status === "disconnected" ||
+    drone.status === "landed" ||
+    drone.battery < CRITICAL_BATTERY
+  );
 }
 
+const samePoint = (a: Vec3 | null, b: Vec3) => a !== null && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01;
+
 export type FlightListener = {
-  onEvent?: (event: FlightEvent) => void;
+  /** A row for drone_logs: crash, takeover, low battery (from lib/drone.ts). */
+  onLog?: (entry: DroneLogInput) => void;
   /** marks() changed: a crash, a takeover, the end of a round. */
   onMarksChange?: () => void;
 };
@@ -116,6 +122,7 @@ export class FlightController {
     private readonly swarm: SwarmDrone[],
     /** The eight LED colours (`stroke-*` tokens). */
     private readonly ledPalette: string[],
+    private readonly swarmId: string,
     private readonly delayMs = LAUNCH_DELAY_MS,
   ) {
     this.byId = new Map(swarm.map((d) => [d.id, d]));
@@ -190,11 +197,19 @@ export class FlightController {
     }
     if (due > 0) this.queue = this.queue.slice(due);
 
+    // Emergency stop (lib/drone.ts): every drone lands, so the drawing is over. No reserves.
+    if (this.points.size > 0 && this.swarm.some((d) => d.stopped)) {
+      this.queue = [];
+      this.points.clear();
+      this.reserves.clear();
+      this.onMarksChange();
+      return;
+    }
+
     for (const [id, point] of this.points) {
       if (point.launchAt > now) continue;
       const drone = this.byId.get(id)!;
-      const reason = lostReason(drone);
-      if (reason) this.takeOver(drone, point, reason, now);
+      if (isLost(drone)) this.takeOver(drone, point, now);
     }
   }
 
@@ -206,8 +221,13 @@ export class FlightController {
     };
   }
 
-  private onEvent(event: FlightEvent) {
-    for (const listener of this.listeners) listener.onEvent?.(event);
+  private context(): SafetyContext {
+    return {
+      swarmId: this.swarmId,
+      log: (entry) => {
+        for (const listener of this.listeners) listener.onLog?.(entry);
+      },
+    };
   }
 
   private onMarksChange() {
@@ -227,41 +247,46 @@ export class FlightController {
     ];
   }
 
-  private takeOver(lost: SwarmDrone, point: DrawingPoint, reason: string, now: number) {
+  /**
+   * A drone lost its point. When simulateCrash or handleDroneEvent (lib/drone.ts)
+   * already sent a reserve, that drone keeps the point; otherwise handleFailure
+   * sends the nearest free drone now.
+   */
+  private takeOver(lost: SwarmDrone, point: DrawingPoint, now: number) {
     this.points.delete(lost.id);
     this.reserves.delete(lost.id);
-    this.onEvent({
-      type: lost.status === "crashed" ? "crash" : "dropout",
-      level: lost.status === "crashed" ? "error" : "warn",
-      droneId: lost.id,
-      message: `${lost.name} ${reason}`,
-    });
+    const waiting = (d: SwarmDrone) => (this.points.get(d.id)?.launchAt ?? -Infinity) > now;
+    const reserve =
+      this.swarm.find(
+        (d) => d.id !== lost.id && d.status === "flying" && (!this.points.has(d.id) || waiting(d)) && samePoint(d.target, point.target),
+      ) ??
+      handleFailure(this.swarm, lost.id, point.target, this.context(), lost.status === "crashed" ? "crash" : "low_battery");
 
-    // The nearest drone that waits on standby flies to the point.
-    const free = this.swarm.filter((d) => canFly(d) && d.status === "standby" && !this.points.has(d.id));
-    const [pick] = assignGreedy(free.map(at), [point.target]);
-    this.onMarksChange();
-    if (!pick) {
-      this.onEvent({
-        type: "no_reserve",
-        level: "warn",
-        droneId: lost.id,
-        message: `No reserve drone left for the point of ${lost.name}`,
-      });
-      return;
+    if (reserve) {
+      this.handOverLaunch(reserve.id, now);
+      this.points.set(reserve.id, { ...point, launchAt: now });
+      this.reserves.add(reserve.id);
     }
-    const reserve = this.byId.get(pick.droneId)!;
-    this.points.set(reserve.id, { ...point, launchAt: now });
-    this.reserves.add(reserve.id);
-    applyCommand(reserve, { name: "setLed", color: point.color });
-    applyCommand(reserve, { name: "goTo", position: point.target });
-    this.onEvent({
-      type: "takeover",
-      level: "info",
-      droneId: reserve.id,
-      message: `${reserve.name} takes over the point of ${lost.name}`,
-    });
     this.onMarksChange();
+  }
+
+  /**
+   * The reserve may be a drone that was still waiting for its own launch:
+   * that launch goes to another free drone on standby, at the same time.
+   */
+  private handOverLaunch(droneId: string, now: number) {
+    const pending = this.points.get(droneId);
+    if (!pending || pending.launchAt <= now) return;
+    this.queue = this.queue.filter((c) => c.droneId !== droneId);
+    this.points.delete(droneId);
+    const free = this.swarm.filter(
+      (d) => d.id !== droneId && canFly(d) && d.status === "standby" && !d.target && !this.points.has(d.id),
+    );
+    const [pick] = assignGreedy(free.map(at), [pending.target]);
+    if (!pick) return;
+    this.points.set(pick.droneId, pending);
+    this.push(pending.launchAt, pick.droneId, { name: "setLed", color: pending.color });
+    this.push(pending.launchAt, pick.droneId, { name: "goTo", position: pending.target });
   }
 
   private sendHome(leaving: [string, DrawingPoint][], now: number) {
@@ -280,14 +305,18 @@ export class FlightController {
 }
 
 /**
- * For the demo: one drone that holds a point in the air crashes. Picks a
- * random virtual drone in flight; returns it, or null when none is flying.
+ * For the demo: a random virtual drone that holds a point in the air crashes,
+ * with simulateCrash from lib/drone.ts (it falls and a reserve takes over).
+ * Returns it, or null when no drone holds a point yet.
  */
-export function crashRandomDrone(swarm: SwarmDrone[], random = Math.random): SwarmDrone | null {
-  const flying = swarm.filter((d) => d.type === "virtual" && d.status === "flying" && d.position[1] > 0.5);
-  if (flying.length === 0) return null;
-  const drone = flying[Math.floor(random() * flying.length)];
-  drone.status = "crashed";
-  drone.target = null;
+export function crashRandomDrone(
+  swarm: SwarmDrone[],
+  ctx: SafetyContext,
+  random = Math.random,
+): SwarmDrone | null {
+  const holding = swarm.filter((d) => d.type === "virtual" && d.status === "flying" && heldPoint(d) !== null);
+  if (holding.length === 0) return null;
+  const drone = holding[Math.floor(random() * holding.length)];
+  simulateCrash(swarm, drone.id, ctx);
   return drone;
 }

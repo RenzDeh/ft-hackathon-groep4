@@ -18,8 +18,7 @@ const HOVER_HEIGHT = 0.03;
 const LED_RADIUS = 0.045;
 /** Where a drone's label sits, above the drone. */
 const LABEL_HEIGHT = 0.25;
-/** A crashed drone falls with gravity and lies tilted on the floor. */
-const GRAVITY = 9.81;
+/** A crashed drone falls (SimDrone in lib/drone.ts) and lies tilted on the floor. */
 const CRASH_TILT = 0.5;
 /** A long frame (another tab, a debugger) never makes the drones jump further than this. */
 const MAX_FRAME_SEC = 0.1;
@@ -91,11 +90,6 @@ export function DroneSwarm({
   const leds = useRef<InstancedMesh>(null);
   const frameGeometry = useMemo(() => createFrameGeometry(), []);
   const ledGeometry = useMemo(() => new SphereGeometry(LED_RADIUS, 16, 12), []);
-  /** Height and speed of each falling drone; NaN while it is not crashed. */
-  const fall = useMemo(
-    () => ({ y: new Float32Array(swarm.length).fill(Number.NaN), speed: new Float32Array(swarm.length) }),
-    [swarm],
-  );
   /** Drone index -> place of its label in `labelIds`. */
   const labelSlot = useMemo(() => {
     const slot = new Map(labelIds.map((id, k) => [id, k]));
@@ -137,16 +131,10 @@ export function DroneSwarm({
 
       if (drone.status === "crashed") {
         crashed++;
-        if (Number.isNaN(fall.y[i])) {
-          fall.y[i] = reducedMotion ? 0 : drone.position[1];
-          fall.speed[i] = 0;
-        }
-        fall.speed[i] += GRAVITY * dt;
-        fall.y[i] = Math.max(0, fall.y[i] - fall.speed[i] * dt);
-        position = [drone.position[0], fall.y[i], drone.position[2]];
-        if (fall.y[i] === 0) tilt = CRASH_TILT;
+        // Reduced motion: no fall, the drone is shown on the floor right away.
+        if (reducedMotion) position = [drone.position[0], 0, drone.position[2]];
+        if (position[1] <= 0) tilt = CRASH_TILT;
       } else {
-        fall.y[i] = Number.NaN;
         if (drone.status === "flying") flying++;
         // Reduced motion: no flying, the drone is shown where it goes.
         if (reducedMotion && drone.target) position = drone.target;

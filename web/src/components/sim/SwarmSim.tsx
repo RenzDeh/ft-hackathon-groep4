@@ -14,12 +14,12 @@ import {
 } from "react";
 import { browser } from "react-dom";
 import { Vector3 } from "three";
-import { createSwarm, type SwarmDrone } from "@/lib/drone";
+import { createSwarm, type DroneLogInput, type SwarmDrone } from "@/lib/drone";
 import type { Drone, Stroke } from "@/lib/types";
 import { adminFonts } from "@/components/admin/fonts";
 import { cn } from "@/components/ui/cn";
 import { DroneSwarm, type SwarmCounts } from "./DroneSwarm";
-import { FlightController, type DroneMark, type FlightEvent } from "./flight";
+import { FlightController, type DroneMark } from "./flight";
 import { ALL_LAYERS, type SimLayers } from "./layers";
 import { ProjectedLabels } from "./ProjectedLabels";
 import { RoomCamera } from "./RoomCamera";
@@ -65,8 +65,8 @@ export type SwarmSimProps = {
    * standby one by one in the colour of their line. Empty (at `round_end`): everyone flies back to standby.
    */
   strokes?: Stroke[];
-  /** A crash, a drone that leaves its point, a reserve that takes over: for the operator log. */
-  onEvent?: (event: FlightEvent) => void;
+  /** A takeover or a point without a reserve, as a drone_logs row: pass `writeDroneLog` from `lib/drone.ts` for the operator tab. */
+  onLog?: (entry: DroneLogInput) => void;
   /** `host` sizes the toolbar and settings for a projector, `admin` for a work screen. */
   variant?: "host" | "admin";
   /** Show the toolbar above the 3D view: the counts, and the settings panel with sizes and switches for the lines. */
@@ -87,7 +87,7 @@ export function SwarmSim({
   drones,
   swarm: givenSwarm,
   strokes,
-  onEvent,
+  onLog,
   variant = "admin",
   menu = true,
   interactive = true,
@@ -136,8 +136,9 @@ export function SwarmSim({
           <Suspense fallback={<SimNotice variant={variant}>Loading the 3D view</SimNotice>}>
             <SimCanvas
               swarm={swarm}
+              swarmId={drones[0]?.swarm_id ?? ""}
               strokes={strokes}
-              onEvent={onEvent}
+              onLog={onLog}
               onCounts={setCounts}
               interactive={interactive}
               variant={variant}
@@ -170,14 +171,16 @@ const MARK_STYLE: Record<DroneMark, string> = {
 
 function SimCanvas({
   swarm,
+  swarmId,
   strokes,
-  onEvent,
+  onLog,
   onCounts,
   interactive,
   variant,
   layers,
-}: Pick<SwarmSimProps, "strokes" | "onEvent" | "variant"> & {
+}: Pick<SwarmSimProps, "strokes" | "onLog" | "variant"> & {
   swarm: SwarmDrone[];
+  swarmId: string;
   onCounts: (counts: SwarmCounts) => void;
   interactive: boolean;
   layers: SimLayers;
@@ -189,11 +192,14 @@ function SimCanvas({
   const droneAnchors = useRef<Vector3[]>([]);
   const host = variant === "host";
 
-  const controller = useMemo(() => colors && new FlightController(swarm, ledPalette(colors)), [swarm, colors]);
+  const controller = useMemo(
+    () => colors && new FlightController(swarm, ledPalette(colors), swarmId),
+    [swarm, colors, swarmId],
+  );
   const [marksVersion, setMarksVersion] = useState(0);
   useEffect(
-    () => controller?.subscribe({ onEvent, onMarksChange: () => setMarksVersion((v) => v + 1) }),
-    [controller, onEvent],
+    () => controller?.subscribe({ onLog, onMarksChange: () => setMarksVersion((v) => v + 1) }),
+    [controller, onLog],
   );
 
   // A new drawing: the drones fly it. No drawing (end of the round): back to standby.
