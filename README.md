@@ -24,7 +24,12 @@
 | Route | Wat |
 |---|---|
 | `GET /api/swarms` | Alle swarms met hun drones: `{ ok, swarms: [{ id, name, bridge_id, created_at, drones: [{ id, name, type, uri }] }] }` |
-| `POST /api/swarms` | Nieuwe swarm uit een CSV. Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+| `POST /api/swarms` | Nieuwe swarm uit een CSV. **Alleen als admin** (anders `401`). Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+| `GET /api/admin/session` | Ben je ingelogd als admin? `{ ok, admin }` |
+| `POST /api/admin/session` | Inloggen met `{ pin }`: zet een httpOnly-cookie (12 uur geldig). Foute pincode: `401` |
+| `DELETE /api/admin/session` | Uitloggen |
+
+De pincode staat in `ADMIN_PIN` in `web/.env.local` (en op Vercel bij de environment variables), minstens 4 tekens. Zonder `ADMIN_PIN` kan niemand inloggen.
 
 ## CSV-formaat (swarm)
 
@@ -54,7 +59,7 @@ Zie [supabase/README.md](supabase/README.md): opzetten, tabellen (swarms, drones
 
 ```bash
 cd web
-cp .env.example .env.local   # Supabase URL + anon key invullen
+cp .env.example .env.local   # Supabase URL, anon key en ADMIN_PIN invullen
 npm install
 npm run dev
 ```

@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
 import { droneTypeSchema } from "@/lib/types";
+import { isAdmin, unauthorized } from "../admin/auth";
 import { DEFAULT_BRIDGE_ID, parseSwarmCsv, type CsvError } from "./csv";
 
 const uploadSchema = z.object({
@@ -57,6 +58,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!(await isAdmin())) return unauthorized();
   const body = await request.json().catch(() => null);
   const input = uploadSchema.safeParse(body);
   if (!input.success) return fail(400, input.error.issues[0]?.message ?? "Invalid request");
