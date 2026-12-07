@@ -20,7 +20,8 @@ import { adminFonts } from "@/components/admin/fonts";
 import { cn } from "@/components/ui/cn";
 import { DroneSwarm, type SwarmCounts } from "./DroneSwarm";
 import { FlightController, type DroneMark } from "./flight";
-import { ALL_LAYERS, type SimLayers } from "./layers";
+import { type SimLayers } from "./layers";
+import { useStoredLayers } from "./useStoredLayers";
 import { ProjectedLabels } from "./ProjectedLabels";
 import { RoomCamera } from "./RoomCamera";
 import { boxSize, CAMERA_START_SCENE, GEOFENCE, ROOM } from "./room";
@@ -113,7 +114,8 @@ export function SwarmSim({
       : `${parked} drones on standby${counts.landed > 0 ? `, ${counts.landed} landed in the room` : ""}`;
   const crashed = counts.crashed > 0 ? `, ${counts.crashed} crashed` : "";
   const summary = `${state}${crashed}: ${virtualCount} virtual, ${realCount} real. ${SIZES}`;
-  const [layers, setLayers] = useState<SimLayers>(ALL_LAYERS);
+  // Kept in localStorage per variant, so the View settings survive a reload.
+  const [layers, setLayer] = useStoredLayers(variant);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const panelId = useId();
   const host = variant === "host";
@@ -166,7 +168,7 @@ export function SwarmSim({
             roomSize={ROOM_SIZE}
             geofenceSize={GEOFENCE_SIZE}
             layers={layers}
-            onLayerChange={(layer, visible) => setLayers((current) => ({ ...current, [layer]: visible }))}
+            onLayerChange={setLayer}
           />
         )}
       </div>

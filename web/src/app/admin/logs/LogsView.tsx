@@ -1,12 +1,13 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Field, Select } from "@/components/admin/AdminField";
 import { AdminPage, Card, StatusText } from "@/components/admin/AdminPage";
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/components/admin/AdminStates";
-import { DroneLogList } from "@/components/admin/DroneLogList";
-import { SUPABASE_CONFIGURED, useDroneLogs, type DroneLogsStatus } from "@/components/admin/useDroneLogs";
+import { DroneLogList, LOG_STREAM } from "@/components/admin/DroneLogList";
+import { SUPABASE_CONFIGURED, useDroneLogs } from "@/components/admin/useDroneLogs";
 import { useSwarms } from "@/components/admin/useSwarms";
 import { cn } from "@/components/ui/cn";
 import { mockDroneLogs } from "@/lib/mocks";
@@ -20,16 +21,12 @@ const LEVELS: { value: DroneLog["level"] | typeof ALL; label: string }[] = [
   { value: "error", label: "Error" },
 ];
 
-const STREAM: Record<DroneLogsStatus, { tone: "live" | "neutral" | "warning"; label: string }> = {
-  live: { tone: "live", label: "Live" },
-  connecting: { tone: "neutral", label: "Connecting" },
-  offline: { tone: "warning", label: "Offline" },
-};
-
 export function LogsView() {
   const swarms = useSwarms();
   const list = useMemo(() => (swarms.status === "ready" ? swarms.swarms : []), [swarms]);
-  const [swarmChoice, setSwarmChoice] = useState<string>(ALL);
+  // /admin/logs?swarm={id} (from a swarm page) opens on that swarm.
+  const params = useSearchParams();
+  const [swarmChoice, setSwarmChoice] = useState<string>(() => params.get("swarm") ?? ALL);
   const [level, setLevel] = useState<DroneLog["level"] | typeof ALL>(ALL);
   const [droneChoice, setDroneChoice] = useState<string>(ALL);
 
@@ -52,7 +49,7 @@ export function LogsView() {
     error: source.filter((l) => l.level === "error").length,
   };
   const filtered = level !== ALL || droneChoice !== ALL || swarm !== null;
-  const stream = STREAM[logs.status];
+  const stream = LOG_STREAM[logs.status];
 
   return (
     <AdminPage
