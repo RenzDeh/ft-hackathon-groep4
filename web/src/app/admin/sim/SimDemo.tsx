@@ -10,7 +10,13 @@ import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmConsole } from "@/components/sim/SwarmConsole";
 import { useSwarmDrones } from "@/components/sim/useSwarmDrones";
 import { useSwarmLink, type SwarmLink } from "@/components/sim/useSwarmLink";
-import { liveGameStatus, useLiveGame, useReportGames, type LiveGameTarget } from "@/components/admin/useLiveGame";
+import {
+  liveGameStatus,
+  useLiveGame,
+  useReportGames,
+  type AnnouncedGame,
+  type LiveGameTarget,
+} from "@/components/admin/useLiveGame";
 import { Select } from "@/components/admin/AdminField";
 import { gameDrones, type DroneLogInput } from "@/lib/drone";
 import { drawingDronesFrom, maxDrawingDrones, stageFor, type Stage } from "@/lib/swarm";
@@ -25,7 +31,8 @@ const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
 };
 
 /**
- * The stage of the sim: a running game's own (its play area and drones, from start_round), so the sim flies
+ * The stage of the sim: a running game's own (its play area and drones, from start_round, or before the first
+ * round we hear from the host's Presence, so a refresh keeps the game outdoors), so the sim flies
  * exactly what the phones' ink allowed. Without a game: every virtual drone draws (minus reserves), indoors when
  * they fit under the classroom's 10 m ceiling, else outdoors.
  */
@@ -48,7 +55,7 @@ type LiveProps = {
   games: LiveGameTarget[];
   onPick: (code: string) => void;
   /** The games announced on the channel this sim holds (see useRunningGames in SimStage). */
-  onGames: (swarmId: string, codes: string[]) => void;
+  onGames: (swarmId: string, games: AnnouncedGame[]) => void;
 };
 
 /**
@@ -96,7 +103,11 @@ function Demo({
   // goes out on swarm:{swarmId}, where the host screen hears it and ends the round.
   const game = useLiveGame(live?.code ?? null);
   const round = live ? game.round : null;
-  const stage = useSimStage(rows, round);
+  // After a refresh no start_round came in yet: the host's Presence already says where the game is played.
+  const announced = live?.droneCount
+    ? { droneCount: live.droneCount, area: live.area, ceilingHeight: live.ceilingHeight }
+    : null;
+  const stage = useSimStage(rows, round ?? announced);
   // A new copy of the rows makes a new swarm: that is Reset swarm. Only the game's drones and their reserves.
   const [generation, setGeneration] = useState(0);
   const drones = useMemo(
