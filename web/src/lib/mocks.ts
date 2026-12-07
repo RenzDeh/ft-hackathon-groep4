@@ -98,10 +98,34 @@ export const mockOutdoorDrones: Drone[] = Array.from({ length: 300 }, (_, i) => 
   };
 });
 
+/** The same swarms as supabase/migrations/0003_sized_swarms.sql: 50, 100 and 200 virtual drones, no bridge. */
+export const mockSizedSwarms: { swarm: Swarm; drones: Drone[] }[] = [
+  { tag: 3, size: 50 },
+  { tag: 4, size: 100 },
+  { tag: 5, size: 200 },
+].map(({ tag, size }) => {
+  const id = `00000000-0000-0000-0000-${String(tag).padStart(12, "0")}`;
+  return {
+    swarm: { id, name: `Swarm ${size}`, bridge_id: null, created_at: MOCK_CREATED_AT },
+    drones: Array.from({ length: size }, (_, i) => {
+      const n = i + 1;
+      return {
+        id: `00000000-0000-0000-${String(tag).padStart(4, "0")}-${String(n).padStart(12, "0")}`,
+        swarm_id: id,
+        name: `Drone ${n}`,
+        type: "virtual",
+        uri: null,
+        created_at: MOCK_CREATED_AT,
+      };
+    }),
+  };
+});
+
 /** The mock swarms with their drones: what the app shows without Supabase. */
 export const mockSwarms: { swarm: Swarm; drones: Drone[] }[] = [
   { swarm: mockSwarm, drones: mockDrones },
   { swarm: mockOutdoorSwarm, drones: mockOutdoorDrones },
+  ...mockSizedSwarms,
 ];
 
 export const mockStrokes: Stroke[] = [

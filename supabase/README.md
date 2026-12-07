@@ -19,6 +19,7 @@ Voer in de SQL editor van het Supabase-project uit, in deze volgorde:
 1. [`migrations/0001_init.sql`](migrations/0001_init.sql): maakt de tabellen. Verwijdert eerst de oude tabellen (en hun data!), dus je kan het opnieuw uitvoeren.
 2. [`seed.sql`](seed.sql): zet een demo-swarm en de woordenlijst klaar (zie hieronder).
 3. [`migrations/0002_outdoor_swarm.sql`](migrations/0002_outdoor_swarm.sql): de Outdoor show swarm met 300 virtuele drones (alleen data, geen nieuwe tabellen). Opnieuw uitvoeren verandert niets.
+4. [`migrations/0003_sized_swarms.sql`](migrations/0003_sized_swarms.sql): drie swarms van verschillende grootte (Swarm 50, Swarm 100, Swarm 200), alleen virtuele drones (alleen data, geen nieuwe tabellen). Opnieuw uitvoeren verandert niets.
 
 ## Tabellen
 
@@ -126,6 +127,11 @@ Omdat de id vast is, kan je die in code, mocks en `bridge/.env` gebruiken zonder
 
 - id: `00000000-0000-0000-0000-000000000002`, geen bridge
 - `Drone 1` t/m `Drone 300`: virtueel, met dezelfde vaste id's als `mockOutdoorDrones` in `web/src/lib/mocks.ts`
+
+**Swarm 50, Swarm 100 en Swarm 200** (`0003_sized_swarms.sql`), om grootten te vergelijken in `/admin` en de sim:
+
+- id's: `00000000-0000-0000-0000-000000000003` (50), `…000000000004` (100) en `…000000000005` (200), geen bridge
+- `Drone 1` t/m `Drone 50`/`100`/`200`: virtueel, met dezelfde vaste id's als `mockSizedSwarms` in `web/src/lib/mocks.ts`
 
 **Woordenlijst**: 45 Engelse woorden (de app is Engelstalig), vooral eenvoudige vormen (circle, heart, star, ...) en dingen van een paar lijnen, want de drones vormen maar een beperkt aantal punten; dezelfde stijl als `mockWords` in `web/src/lib/mocks.ts`. Woorden die al bestaan worden overgeslagen, dus je kan de seed opnieuw uitvoeren zonder dubbels. De Nederlandse woorden en de te moeilijke woorden (giraffe, helicopter, ...) uit een eerdere versie worden eerst verwijderd.
 
