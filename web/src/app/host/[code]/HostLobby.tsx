@@ -85,8 +85,6 @@ function useOrigin() {
   );
 }
 
-function ignore() {}
-
 function useMockPlayers(enabled: boolean) {
   const [players, setPlayers] = useState<Player[]>([]);
   useEffect(() => {
@@ -173,8 +171,16 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   // The drawer's pick and every guess arrive here, so guessers never receive the word.
   useChannel(REALTIME_READY ? channels.host(code) : null, onMessage);
 
+  // An emergency stop from the operator tab or the bridge arrives on the swarm channel: stop the game too.
+  const onSwarmMessage = useCallback(
+    (msg: SwarmMessage) => {
+      if (msg.type === "emergency_stop" && msg.swarmId === swarmId) onMessage(msg);
+    },
+    [onMessage, swarmId],
+  );
+
   // The bridge listens here: an emergency stop also lands the real drone.
-  const { send: sendSwarm } = useChannel<SwarmMessage>(REALTIME_READY ? channels.swarm(swarmId) : null, ignore, {
+  const { send: sendSwarm } = useChannel<SwarmMessage>(REALTIME_READY ? channels.swarm(swarmId) : null, onSwarmMessage, {
     parse: parseSwarmMessage,
   });
 
