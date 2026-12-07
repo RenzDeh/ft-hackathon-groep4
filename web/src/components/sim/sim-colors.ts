@@ -32,9 +32,15 @@ const SPACE_TOKENS = {
   lime: "--stroke-lime",
   cyan: "--stroke-cyan",
   red: "--stroke-red",
+  ledWhite: "--stroke-white",
 } as const;
 
 export type SimColors = Record<keyof typeof ROOM_TOKENS | keyof typeof SPACE_TOKENS, string>;
+
+/** The eight LED colours of a drone: the `stroke-*` tokens. A line on the phone becomes the nearest one. */
+export function ledPalette(colors: SimColors): string[] {
+  return [colors.ledWhite, colors.lime, colors.cyan, colors.yellow, colors.orange, colors.pink, colors.violet, colors.red];
+}
 
 function read(style: CSSStyleDeclaration, tokens: Record<string, string>, into: Record<string, string>) {
   for (const [key, variable] of Object.entries(tokens)) {
