@@ -1,4 +1,4 @@
-import { resample, totalLength } from "./resample";
+import { fitToBoard, resample, totalLength } from "./resample";
 import { CEILING_MAX, CEILING_MIN, MAX_DRONES, type GameMode, type PlayArea, type Point, type Stroke, type Vec3 } from "./types";
 
 // The room in meters: x = width, y = height (up), z = depth (0 = the front wall, where the audience is).
@@ -330,7 +330,7 @@ export function dronesForLine(strokes: Stroke[], available: number, stage: Stage
 // The whole chain for one drawing: strokes -> points -> meters -> no conflicts -> drones -> schedule.
 // Drones without a point stay in standby (idle).
 export function planDrawing(
-  strokes: Stroke[],
+  drawn: Stroke[],
   drones: { id: string }[],
   delayMs = 200,
   stage: Stage = DEFAULT_STAGE,
@@ -339,6 +339,7 @@ export function planDrawing(
   const standby = drones.map((d, i) => ({ id: d.id, position: homes[i] }));
 
   // Never more drones than the line can hold at minimum spacing, otherwise #19 would cut holes in it.
+  const strokes = fitToBoard(drawn);
   const count = dronesForLine(strokes, Math.min(drones.length, stage.droneCount), stage);
 
   const points = resample(strokes, count);
@@ -428,7 +429,7 @@ export function planLoop(
   speed: number = SPEED.indoor,
 ): LoopPlan {
   const path: Vec3[] = [];
-  for (const stroke of strokes) {
+  for (const stroke of fitToBoard(strokes)) {
     for (const point of stroke.points) {
       const p = canvasToRoom(point, stage);
       const last = path[path.length - 1];
