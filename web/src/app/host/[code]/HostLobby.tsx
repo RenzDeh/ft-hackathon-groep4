@@ -13,27 +13,32 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  ROUND_END_SECONDS,
   addPlayer,
   createGame,
   handleMessage,
   joinPath,
   joinUrl,
   loadWordPool,
+  nextTurn,
   startGame,
   tick,
   type Step,
 } from "@/lib/game";
+import { emergencyStop } from "@/lib/drone";
 import { mockPlayers } from "@/lib/mocks";
 import { useChannel } from "@/lib/realtime";
-import { channels, type GameMessage, type GameState, type Player } from "@/lib/types";
+import { channels, parseSwarmMessage, type GameMessage, type GameState, type Player, type SwarmMessage } from "@/lib/types";
+import { applyRoundMessage, type PhoneRound } from "../../play/[code]/round";
 import { loadHostGame, type HostGame } from "../setupStorage";
-import { HostRound } from "./HostRound";
+import { HostRound, type Announcement } from "./HostRound";
 import { PlayerLinks, type SendToPlayer } from "./PlayerLinks";
+import { useHostSwarm } from "./useHostSwarm";
+import { useMockRound } from "./useMockRound";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const MOCK_JOIN_INTERVAL_MS = 1400;
 const TICK_MS = 500;
-
 
 function noopSubscribe() {
   return () => {};
@@ -80,6 +85,8 @@ function useOrigin() {
   );
 }
 
+function ignore() {}
+
 function useMockPlayers(enabled: boolean) {
   const [players, setPlayers] = useState<Player[]>([]);
   useEffect(() => {
@@ -101,6 +108,15 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const [starting, setStarting] = useState(false);
   const origin = useOrigin();
   const demoPlayers = useMockPlayers(!REALTIME_READY);
+  // The host screen shows what every phone sees (chat, bubbles, points), so it follows its own broadcasts.
+  const viewRef = useRef<PhoneRound | null>(null);
+  const [view, setView] = useState<PhoneRound | null>(null);
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
+  const [stopped, setStopped] = useState(false);
+  const wordPoolRef = useRef<string[]>([]);
+  const swarmId = hostGame.settings.swarmId;
+  const sim = useHostSwarm(swarmId, REALTIME_READY);
+  const { swarm } = sim;
 
   /** Runs one step of the game logic on the latest state and broadcasts what it says to everyone. */
   const dispatch = useCallback((run: (state: GameState) => Step) => {
@@ -108,9 +124,23 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     if (step.state === gameRef.current && step.outgoing.length === 0) return;
     gameRef.current = step.state;
     setGame(step.state);
+    let nextView = viewRef.current;
     for (const out of step.outgoing) {
-      if (out.to === "all") sendAllRef.current(out.message);
-      else linksRef.current.get(out.to.playerId)?.(out.message);
+      if (out.to !== "all") {
+        linksRef.current.get(out.to.playerId)?.(out.message);
+        continue;
+      }
+      sendAllRef.current(out.message);
+      // Only what everyone may see: never the drawer's words or the chat of players who already guessed.
+      nextView = applyRoundMessage(nextView, out.message);
+      if (out.message.type === "correct_guess") {
+        const { playerId, points } = out.message;
+        setAnnouncement({ id: `${Date.now()}-${playerId}`, playerId, points });
+      }
+    }
+    if (nextView !== viewRef.current) {
+      viewRef.current = nextView;
+      setView(nextView);
     }
   }, []);
 
@@ -125,7 +155,17 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     });
   }, []);
 
-  const onMessage = useCallback((msg: GameMessage) => dispatch((state) => handleMessage(state, msg)), [dispatch]);
+  const onMessage = useCallback(
+    (msg: GameMessage) => {
+      // An emergency stop from elsewhere (operator tab, bridge): land the sim drones too.
+      if (msg.type === "emergency_stop") {
+        emergencyStop(swarm, { swarmId }, msg.reason);
+        setStopped(true);
+      }
+      dispatch((state) => handleMessage(state, msg));
+    },
+    [dispatch, swarm, swarmId],
+  );
 
   const { send, connected, players: presence } = useChannel(REALTIME_READY ? channels.game(code) : null, onMessage, {
     presence: { id: `host-${code}`, name: hostGame.hostName, role: "host" },
@@ -133,9 +173,37 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   // The drawer's pick and every guess arrive here, so guessers never receive the word.
   useChannel(REALTIME_READY ? channels.host(code) : null, onMessage);
 
+  // The bridge listens here: an emergency stop also lands the real drone.
+  const { send: sendSwarm } = useChannel<SwarmMessage>(REALTIME_READY ? channels.swarm(swarmId) : null, ignore, {
+    parse: parseSwarmMessage,
+  });
+
   useEffect(() => {
     sendAllRef.current = send;
   }, [send]);
+
+  useMockRound(!REALTIME_READY, game, dispatch);
+
+  // Next turn after a few seconds on the round-over screen. After an emergency stop the host decides when.
+  useEffect(() => {
+    if (game.phase !== "round_end" || stopped) return;
+    const id = setTimeout(() => dispatch((state) => nextTurn(state, wordPoolRef.current)), ROUND_END_SECONDS * 1000);
+    return () => clearTimeout(id);
+  }, [game.phase, game.round, game.drawerId, stopped, dispatch]);
+
+  function stopEverything() {
+    const reason = "Emergency stop pressed on the host screen";
+    emergencyStop(swarm, { swarmId, send: REALTIME_READY ? sendSwarm : undefined, log: sim.onLog }, reason);
+    setStopped(true);
+    dispatch((state) => handleMessage(state, { type: "emergency_stop", swarmId, reason }));
+  }
+
+  function continueAfterStop() {
+    // Fresh drones on their standby spots: the stopped ones landed wherever they were.
+    sim.reset();
+    setStopped(false);
+    dispatch((state) => nextTurn(state, wordPoolRef.current));
+  }
 
   // The drawer's private channel: their 3 words and, once chosen, their word. Sent again when their phone reconnects.
   const inTurn = game.phase === "choosing_word" || game.phase === "drawing";
@@ -189,6 +257,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     if (missing > 0 || starting) return;
     setStarting(true);
     const pool = await loadWordPool();
+    wordPoolRef.current = pool.words;
     dispatch(() => {
       let state = createGame(code, hostGame.settings);
       for (const player of players.slice(0, MAX_PLAYERS)) state = addPlayer(state, player).state;
@@ -201,7 +270,18 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     return (
       <>
         {REALTIME_READY && <PlayerLinks code={code} playerIds={game.players.map((p) => p.id)} onChange={onLinkChange} />}
-        <HostRound game={game} />
+        <HostRound
+          game={game}
+          view={view}
+          announcement={announcement}
+          drones={sim.drones}
+          swarm={swarm}
+          onLog={sim.onLog}
+          stopped={stopped}
+          onEmergencyStop={stopEverything}
+          onContinue={continueAfterStop}
+          badge={<ConnectionBadge connected={connected} />}
+        />
       </>
     );
   }
