@@ -3,11 +3,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { applyRoundMessage, type PhoneRound } from "@/app/play/[code]/round";
 import { useChannel } from "@/lib/realtime";
-import { channels, type GameMessage, type PresencePlayer, type Stroke } from "@/lib/types";
+import { channels, type GameMessage, type PlayArea, type PresencePlayer, type Stroke } from "@/lib/types";
 import { SUPABASE_CONFIGURED } from "./useDroneLogs";
 
-/** A running game the admin sim can show: its code and the swarm that flies it. */
-export type LiveGameTarget = { code: string; swarmId: string };
+/**
+ * Where a game is played and how many drones draw, as its host announces it in Presence on the swarm channel.
+ * Known at once, also after a refresh of the sim; missing for a host screen that does not send it yet.
+ */
+export type LiveGameStage = { area?: PlayArea; ceilingHeight?: number | null; droneCount?: number };
+
+/** A game a swarm channel announces: its code and stage. */
+export type AnnouncedGame = { code: string } & LiveGameStage;
+
+/** A running game the admin sim can show: its code, the swarm that flies it and its stage. */
+export type LiveGameTarget = AnnouncedGame & { swarmId: string };
 
 const NO_STROKES: Stroke[] = [];
 
@@ -85,31 +94,39 @@ const GONE_AFTER_MS = 3000;
 const HOST_PREFIX = "host-";
 
 /**
- * The game codes a swarm channel announces: every host screen with a game on this swarm is in its Presence
- * as `host-{code}` (HostLobby). Reports a new host at once, a gone one only after a few quiet seconds, so the
- * sim does not jump back to the demo while a channel changes hands or reconnects.
+ * The games a swarm channel announces: every host screen with a game on this swarm is in its Presence as
+ * `host-{code}` (HostLobby), with its play area, ceiling and drones. Reports a new host at once, a gone one
+ * only after a few quiet seconds, so the sim does not jump back to the demo while a channel changes hands or
+ * reconnects.
  */
 export function useReportGames(
   swarmId: string,
   presence: PresencePlayer[],
   connected: boolean,
-  report: (swarmId: string, codes: string[]) => void,
+  report: (swarmId: string, games: AnnouncedGame[]) => void,
 ) {
-  const codes = presence
-    .filter((p) => p.role === "host" && p.id.startsWith(HOST_PREFIX))
-    .map((p) => p.id.slice(HOST_PREFIX.length))
-    .sort()
-    .join(",");
+  // As text, so a Presence sync with the same games does not report again.
+  const announced = JSON.stringify(
+    presence
+      .filter((p) => p.role === "host" && p.id.startsWith(HOST_PREFIX))
+      .map(({ id, area, ceilingHeight, droneCount }): AnnouncedGame => ({
+        code: id.slice(HOST_PREFIX.length),
+        area,
+        ceilingHeight,
+        droneCount,
+      }))
+      .sort((a, b) => a.code.localeCompare(b.code)),
+  );
   useEffect(() => {
-    const list = codes ? codes.split(",") : [];
-    if (list.length > 0) {
-      report(swarmId, list);
+    const games = JSON.parse(announced) as AnnouncedGame[];
+    if (games.length > 0) {
+      report(swarmId, games);
       return;
     }
     if (!connected) return;
     const timer = window.setTimeout(() => report(swarmId, []), GONE_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [swarmId, codes, connected, report]);
+  }, [swarmId, announced, connected, report]);
 }
 
 /** Listens on `swarm:{swarmId}` only to see which games run on it. Not for the swarm the sim holds itself. */
@@ -118,7 +135,7 @@ export function GameWatcher({
   onGames,
 }: {
   swarmId: string;
-  onGames: (swarmId: string, codes: string[]) => void;
+  onGames: (swarmId: string, games: AnnouncedGame[]) => void;
 }) {
   const { players, connected } = useChannel(channels.swarm(swarmId), ignore, { parse: () => null });
   useReportGames(swarmId, players, connected, onGames);

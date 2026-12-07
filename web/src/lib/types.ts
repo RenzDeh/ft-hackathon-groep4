@@ -49,6 +49,13 @@ export type Player = z.infer<typeof playerSchema>;
 
 export const presenceSchema = playerSchema.extend({
   role: z.enum(["host", "player"]),
+  /**
+   * Host only, on `swarm:{swarmId}`: the stage of its game (like start_round), so /admin/sim shows the game in
+   * the right place at once, also after a refresh or in the lobby, without waiting for the next round.
+   */
+  area: playAreaSchema.optional(),
+  ceilingHeight: ceilingHeightSchema.nullable().optional(),
+  droneCount: z.number().int().min(1).max(MAX_DRONES).optional(),
 });
 export type PresencePlayer = z.infer<typeof presenceSchema>;
 
