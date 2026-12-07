@@ -1,3 +1,4 @@
+import { ReadOnlyCanvas } from "@/components/canvas/ReadOnlyCanvas";
 import { SwarmStar } from "@/components/ui/DroneLogo";
 import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
@@ -14,7 +15,7 @@ export function HostRound({ game }: { game: GameState }) {
   const name = drawer?.name ?? "Someone";
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-8 px-4 py-10 text-center">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-6 px-4 py-8 text-center">
       <div className="flex items-center gap-3">
         <span className="text-caption uppercase text-on-sky-muted tabular-nums">
           Round {game.round} of {game.settings.rounds}
@@ -41,12 +42,17 @@ export function HostRound({ game }: { game: GameState }) {
       {game.phase === "drawing" && game.word && (
         <>
           <h1 className={`${TITLE} text-heading-1 sm:text-display-lg`}>{name} is drawing</h1>
-          <Panel className="px-10">
+          <Panel className="px-10 py-3">
             <span className="sr-only">{game.word.length} letters</span>
-            <span aria-hidden className="font-display text-display-lg tracking-[0.15em] whitespace-pre">
+            <span aria-hidden className="font-display text-heading-1 tracking-[0.15em] whitespace-pre">
               {wordHint(game.word)}
             </span>
           </Panel>
+          <ReadOnlyCanvas
+            strokes={game.strokes}
+            label={`${name}'s drawing`}
+            className="max-w-[min(100%,calc((100dvh-26rem)*4/3))]"
+          />
         </>
       )}
 
@@ -63,7 +69,7 @@ export function HostRound({ game }: { game: GameState }) {
         </>
       )}
 
-      <SwarmStar className="size-24" />
+      {game.phase !== "drawing" && <SwarmStar className="size-24" />}
     </main>
   );
 }

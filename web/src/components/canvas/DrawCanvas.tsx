@@ -1,0 +1,139 @@
+"use client";
+
+import { useCallback, useEffect, useRef, type PointerEvent } from "react";
+import { cn } from "@/components/ui/cn";
+import type { Point, Stroke } from "@/lib/types";
+import { canvasFrameClasses, drawStroke, paintStrokes, useCanvasSize } from "./draw";
+
+/** A piece of a stroke, ready to send as a `stroke` message. */
+export type StrokeChunk = { strokeId: string; color: string; points: Point[]; done: boolean };
+
+/** At most ±10 messages per second. */
+const FLUSH_MS = 100;
+/** `strokeMessageSchema` allows at most 200 points per message. */
+const MAX_POINTS = 200;
+/** Only keep a point when the finger moved at least this many CSS pixels. */
+const MIN_MOVE_PX = 3;
+
+type Active = { pointerId: number; stroke: Stroke; pending: Point[]; lastX: number; lastY: number };
+
+function round(value: number) {
+  return Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+}
+
+/**
+ * The drawer's canvas. Draws straight onto the <canvas> (no React state per point) and hands out
+ * strokes in batches through `onStroke`.
+ */
+export function DrawCanvas({
+  color,
+  onStroke,
+  disabled = false,
+  className,
+  label = "Drawing canvas",
+}: {
+  color: string;
+  onStroke: (chunk: StrokeChunk) => void;
+  disabled?: boolean;
+  className?: string;
+  label?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const strokesRef = useRef<Stroke[]>([]);
+  const activeRef = useRef<Active | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const colorRef = useRef(color);
+  const onStrokeRef = useRef(onStroke);
+
+  useEffect(() => {
+    colorRef.current = color;
+    onStrokeRef.current = onStroke;
+  }, [color, onStroke]);
+
+  const redraw = useCallback((ctx: CanvasRenderingContext2D, size: { width: number; height: number }) => {
+    paintStrokes(ctx, size, strokesRef.current);
+  }, []);
+  const sizeRef = useCanvasSize(canvasRef, redraw);
+
+  const flush = useCallback((done: boolean) => {
+    const active = activeRef.current;
+    if (!active) return;
+    if (active.pending.length === 0 && !done) return;
+    const points = active.pending.length > 0 ? active.pending : active.stroke.points.slice(-1);
+    active.pending = [];
+    onStrokeRef.current({ strokeId: active.stroke.id, color: active.stroke.color, points, done });
+  }, []);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+  }, []);
+
+  useEffect(() => stopTimer, [stopTimer]);
+
+  function toPoint(event: { clientX: number; clientY: number }, rect: DOMRect): Point {
+    return { x: round((event.clientX - rect.left) / rect.width), y: round((event.clientY - rect.top) / rect.height) };
+  }
+
+  function addPoint(active: Active, event: { clientX: number; clientY: number }, rect: DOMRect, force = false) {
+    const dx = event.clientX - active.lastX;
+    const dy = event.clientY - active.lastY;
+    if (!force && dx * dx + dy * dy < MIN_MOVE_PX * MIN_MOVE_PX) return;
+    active.lastX = event.clientX;
+    active.lastY = event.clientY;
+    active.stroke.points.push(toPoint(event, rect));
+    active.pending.push(active.stroke.points[active.stroke.points.length - 1]);
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx) drawStroke(ctx, sizeRef.current, active.stroke.color, active.stroke.points, active.stroke.points.length - 1);
+    if (active.pending.length >= MAX_POINTS) flush(false);
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (disabled || activeRef.current || !event.isPrimary) return;
+    event.preventDefault();
+    const canvas = event.currentTarget;
+    canvas.setPointerCapture(event.pointerId);
+    const rect = canvas.getBoundingClientRect();
+    const first = toPoint(event, rect);
+    const stroke: Stroke = { id: crypto.randomUUID(), color: colorRef.current, points: [first] };
+    strokesRef.current.push(stroke);
+    activeRef.current = { pointerId: event.pointerId, stroke, pending: [first], lastX: event.clientX, lastY: event.clientY };
+    const ctx = canvas.getContext("2d");
+    if (ctx) drawStroke(ctx, sizeRef.current, stroke.color, stroke.points);
+    stopTimer();
+    timerRef.current = setInterval(() => flush(false), FLUSH_MS);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const active = activeRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const events = event.nativeEvent.getCoalescedEvents?.() ?? [event.nativeEvent];
+    for (const e of events.length > 0 ? events : [event.nativeEvent]) addPoint(active, e, rect);
+  }
+
+  function onPointerEnd(event: PointerEvent<HTMLCanvasElement>) {
+    const active = activeRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    addPoint(active, event, event.currentTarget.getBoundingClientRect());
+    stopTimer();
+    flush(true);
+    activeRef.current = null;
+  }
+
+  return (
+    <div className={cn(canvasFrameClasses, className)}>
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label={label}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onContextMenu={(event) => event.preventDefault()}
+        className={cn("absolute inset-0 size-full touch-none select-none", disabled ? "cursor-not-allowed" : "cursor-crosshair")}
+      />
+    </div>
+  );
+}

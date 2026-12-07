@@ -1,6 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ColorPicker } from "@/components/canvas/ColorPicker";
+import { DEFAULT_COLOR } from "@/components/canvas/draw";
+import { DrawCanvas, type StrokeChunk } from "@/components/canvas/DrawCanvas";
+import { ReadOnlyCanvas } from "@/components/canvas/ReadOnlyCanvas";
+import { Chat, type ChatLine } from "@/components/game/Chat";
+import { GameLayout } from "@/components/game/GameLayout";
+import { GameTopBar, WordHint } from "@/components/game/GameTopBar";
+import { PlayerList } from "@/components/game/PlayerList";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Panel } from "@/components/ui/Panel";
@@ -17,133 +25,163 @@ export function PlayerRound({
   players,
   badge,
   onPick,
+  onStroke,
 }: {
   round: PhoneRound;
   me: Player;
   players: Player[];
   badge: ReactNode;
   onPick: (word: string) => void;
+  onStroke: (chunk: StrokeChunk) => void;
 }) {
+  const [color, setColor] = useState<string>(DEFAULT_COLOR);
   const drawing = round.drawerId === me.id;
-  const drawerName = drawing ? "You" : (players.find((p) => p.id === round.drawerId)?.name ?? "Someone");
+  const nameOf = (id: string | undefined) => (id === me.id ? me.name : (players.find((p) => p.id === id)?.name ?? "Someone"));
+  const drawerName = drawing ? "You" : nameOf(round.drawerId);
+  const canDraw = drawing && round.phase === "drawing";
+
+  const timer =
+    round.phase === "choosing"
+      ? { endsAt: round.chooseEndsAt, totalSeconds: round.chooseSeconds }
+      : round.phase === "drawing" && round.drawEndsAt !== null
+        ? { endsAt: round.drawEndsAt, totalSeconds: round.drawSeconds }
+        : null;
+
+  const center =
+    round.phase === "choosing" ? (
+      <span className="font-display text-heading-3">{drawing ? "Pick a word" : `${drawerName} is choosing a word…`}</span>
+    ) : round.phase === "round_end" ? (
+      <span className="font-display text-heading-3">
+        The word was <span className="capitalize">{round.endWord || "a secret"}</span>
+      </span>
+    ) : drawing && round.word ? (
+      <span className="font-display text-heading-3">
+        Draw: <span className="capitalize">{round.word}</span>
+      </span>
+    ) : (
+      <WordHint hint={round.hint ?? ""} />
+    );
+
+  const lines: ChatLine[] = round.feed.map(({ playerId, ...line }) => ({
+    ...line,
+    name: playerId ? nameOf(playerId) : undefined,
+  }));
+
+  // Keep the drawer in the list even if presence hasn't caught up yet.
+  const everyone = players.some((p) => p.id === me.id) ? players : [...players, me];
 
   return (
-    <main className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-6 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-4xl sm:px-8 sm:py-10">
-      <header className="flex items-center justify-between gap-3">
-        <span className="text-caption uppercase text-on-sky-muted tabular-nums">
-          Round {round.round} of {round.totalRounds}
-        </span>
-        {badge}
-      </header>
+    <>
+      <GameLayout
+        topBar={<GameTopBar round={round.round} totalRounds={round.totalRounds} timer={timer} center={center} badge={badge} />}
+        canvas={
+          canDraw ? (
+            <DrawCanvas key={round.round + round.drawerId} color={color} onStroke={onStroke} label="Draw here" />
+          ) : (
+            <ReadOnlyCanvas strokes={round.strokes} label={`${drawerName}'s drawing`}>
+              {round.phase === "choosing" && !drawing && (
+                <CanvasNotice avatar={drawerName}>{drawerName} is choosing a word…</CanvasNotice>
+              )}
+              {round.phase === "round_end" && (
+                <CanvasNotice avatar={nameOf(round.drawerId)}>
+                  The word was <span className="capitalize">{round.endWord || "a secret"}</span>
+                </CanvasNotice>
+              )}
+            </ReadOnlyCanvas>
+          )
+        }
+        tools={canDraw ? <ColorPicker value={color} onChange={setColor} className="w-full max-w-md" /> : null}
+        players={
+          <PlayerList
+            players={everyone}
+            scores={round.scores}
+            drawerId={round.drawerId}
+            guessedIds={round.guessedIds}
+            meId={me.id}
+          />
+        }
+        chat={<Chat lines={lines} />}
+      />
 
-      <div className="flex flex-1 flex-col justify-center">
-        {round.phase === "choosing" && drawing && !round.word && round.wordOptions.length > 0 && (
-          <WordPicker round={round} onPick={onPick} />
-        )}
-        {round.phase === "choosing" && drawing && (round.word || round.wordOptions.length === 0) && (
-          <Message
-            title={round.word ? "Get ready to draw" : "Getting your words…"}
-            avatar={me.name}
-            timer={<Timer endsAt={round.chooseEndsAt} totalSeconds={round.chooseSeconds} />}
-          >
-            {round.word ? <SecretWord word={round.word} /> : "Hang on, they're on their way."}
-          </Message>
-        )}
-        {round.phase === "choosing" && !drawing && (
-          <Message
-            title={`${drawerName} is choosing a word…`}
-            avatar={drawerName}
-            timer={<Timer endsAt={round.chooseEndsAt} totalSeconds={round.chooseSeconds} />}
-          >
-            Get ready to guess!
-          </Message>
-        )}
-        {round.phase === "drawing" && round.drawEndsAt !== null && (
-          <Message
-            title={drawing ? "Your turn to draw!" : `${drawerName} is drawing`}
-            avatar={drawing ? me.name : drawerName}
-            timer={<Timer endsAt={round.drawEndsAt} totalSeconds={round.drawSeconds} />}
-          >
-            {drawing && round.word ? (
-              <SecretWord word={round.word} />
-            ) : (
-              <span className="font-display text-heading-2 tracking-[0.2em] whitespace-pre">{round.hint}</span>
-            )}
-          </Message>
-        )}
-        {round.phase === "round_end" && (
-          <Message title="Round over" avatar={drawing ? me.name : drawerName}>
-            The word was <b className="font-display text-heading-3">{round.endWord || "a secret"}</b>
-          </Message>
-        )}
-      </div>
-    </main>
+      {round.phase === "choosing" && drawing && <WordPicker round={round} onPick={onPick} />}
+    </>
   );
 }
 
+function CanvasNotice({ avatar, children }: { avatar: string; children: ReactNode }) {
+  return (
+    <div className="absolute inset-0 grid place-items-center p-4">
+      <p
+        role="status"
+        className="flex animate-pop-in items-center gap-3 rounded-lg border-3 border-ink bg-paper px-4 py-3 font-display text-heading-3 text-ink shadow-chunky"
+      >
+        <Avatar name={avatar} className="animate-bob" />
+        <span>{children}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Overlay over the game screen; only the drawer gets it. */
 function WordPicker({ round, onPick }: { round: PhoneRound; onPick: (word: string) => void }) {
   return (
-    <Panel className="flex animate-pop-in flex-col gap-5">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-caption uppercase text-ink-muted">Your turn</span>
-          <h1 className="font-display text-heading-1">Pick a word</h1>
-          <p className="text-body text-ink-muted">Only you can see these.</p>
-        </div>
-        <Timer endsAt={round.chooseEndsAt} totalSeconds={round.chooseSeconds} className="shrink-0" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
-        {round.wordOptions.map((word, i) => (
-          <Button
-            key={word}
-            variant={WORD_BUTTONS[i % WORD_BUTTONS.length]}
-            size="lg"
-            block
-            onClick={() => onPick(word)}
-            className={cn("animate-pop-in capitalize sm:min-h-32", i % 2 === 0 ? "sm:-rotate-1" : "sm:rotate-1")}
-            style={{ animationDelay: `${i * 90}ms` }}
-          >
-            {word}
-          </Button>
-        ))}
-      </div>
-      <p className="text-body text-ink-muted">No pick in time? We pick one for you.</p>
-    </Panel>
-  );
-}
-
-function SecretWord({ word }: { word: string }) {
-  return (
-    <span className="flex flex-col items-center gap-1">
-      <span className="text-caption uppercase text-ink-muted">Your word</span>
-      <span className="rounded-md border-3 border-ink bg-yellow px-5 py-2 font-display text-heading-1 capitalize shadow-chunky">
-        {word}
-      </span>
-    </span>
-  );
-}
-
-function Message({
-  title,
-  avatar,
-  timer,
-  children,
-}: {
-  title: string;
-  avatar: string;
-  timer?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Panel className="flex animate-pop-in flex-col items-center gap-5 text-center">
-      <div className="flex items-center gap-4">
-        <Avatar name={avatar} className="size-20 animate-bob text-[32px]" />
-        {timer}
-      </div>
-      <h1 role="status" className="font-display text-heading-2">
-        {title}
-      </h1>
-      <div className="text-body text-ink-muted">{children}</div>
-    </Panel>
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-sky/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-8">
+      <Panel
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pick-title"
+        className="flex w-full max-w-3xl animate-pop-in flex-col gap-5"
+      >
+        {round.word ? (
+          <div className="flex flex-col items-center gap-3 text-center">
+            <span className="text-caption uppercase text-ink-muted">Your word</span>
+            <h1
+              id="pick-title"
+              className="rounded-md border-3 border-ink bg-yellow px-5 py-2 font-display text-heading-1 capitalize shadow-chunky"
+            >
+              {round.word}
+            </h1>
+            <p role="status" className="text-body text-ink-muted">
+              Get ready to draw…
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-caption uppercase text-ink-muted">Your turn</span>
+                <h1 id="pick-title" className="font-display text-heading-1">
+                  Pick a word
+                </h1>
+                <p className="text-body text-ink-muted">Only you can see these.</p>
+              </div>
+              <Timer endsAt={round.chooseEndsAt} totalSeconds={round.chooseSeconds} className="shrink-0" />
+            </div>
+            {round.wordOptions.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+                {round.wordOptions.map((word, i) => (
+                  <Button
+                    key={word}
+                    variant={WORD_BUTTONS[i % WORD_BUTTONS.length]}
+                    size="lg"
+                    block
+                    onClick={() => onPick(word)}
+                    className={cn("animate-pop-in capitalize sm:min-h-32", i % 2 === 0 ? "sm:-rotate-1" : "sm:rotate-1")}
+                    style={{ animationDelay: `${i * 90}ms` }}
+                  >
+                    {word}
+                  </Button>
+                ))}
+              </div>
+            ) : (
+              <p role="status" className="text-body text-ink-muted">
+                Getting your words…
+              </p>
+            )}
+            <p className="text-body text-ink-muted">No pick in time? We pick one for you.</p>
+          </>
+        )}
+      </Panel>
+    </div>
   );
 }
