@@ -69,6 +69,11 @@ export type SwarmSimProps = {
   onLog?: (entry: DroneLogInput) => void;
   /** `host` sizes the toolbar and settings for a projector, `admin` for a work screen. */
   variant?: "host" | "admin";
+  /**
+   * `light`: the HTML around the 3D view (toolbar, panels) follows the light admin pages. Default `dark`,
+   * the console look of the host screen. The 3D room and the drones look the same in both.
+   */
+  skin?: "dark" | "light";
   /** Show the toolbar above the 3D view: the counts, and the settings panel with sizes and switches for the lines. */
   menu?: boolean;
   /** Let the viewer orbit and zoom the camera. */
@@ -89,6 +94,7 @@ export function SwarmSim({
   strokes,
   onLog,
   variant = "admin",
+  skin = "dark",
   menu = true,
   interactive = true,
   toolbarActions,
@@ -117,6 +123,7 @@ export function SwarmSim({
     // data-theme="admin": the sim keeps the admin's design system, also inside the host screen.
     <div
       data-theme="admin"
+      data-skin={skin === "light" ? "light" : undefined}
       className={`${adminFonts} @container flex h-full min-h-0 w-full flex-col overflow-hidden bg-canvas text-ink ${className}`}
     >
       {menu && (

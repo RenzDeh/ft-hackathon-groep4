@@ -56,7 +56,7 @@ export function SimToolbar({
   return (
     // relative z-10: a dropdown of `actions` opens under the toolbar, over the 3D view.
     // On a narrow screen the buttons wrap to a second row, so the counts keep their room.
-    <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-surface py-1.5 pr-2 pl-4 text-ink">
+    <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-surface-raised py-1.5 pr-2 pl-4 text-ink">
       <ul
         className={cn(
           "flex min-w-44 flex-1 flex-wrap items-center gap-x-4 gap-y-1 tabular-nums",

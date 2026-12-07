@@ -17,6 +17,7 @@ export function AdminPage({
   children,
   className,
   wide = false,
+  fill = false,
 }: {
   title: string;
   /** Parent pages, before the title. "Admin" is always first. */
@@ -27,10 +28,19 @@ export function AdminPage({
   children: ReactNode;
   className?: string;
   wide?: boolean;
+  /** The content fills the rest of the screen height (the simulator). */
+  fill?: boolean;
 }) {
   const trail: Crumb[] = [{ label: "Admin", href: "/admin" }, ...crumbs];
   return (
-    <div className={cn("mx-auto flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8", wide ? "max-w-none" : "max-w-7xl", className)}>
+    <div
+      className={cn(
+        "mx-auto flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8",
+        wide ? "max-w-none" : "max-w-7xl",
+        fill && "h-full min-h-[36rem]",
+        className,
+      )}
+    >
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <nav aria-label="Breadcrumb">
@@ -61,7 +71,7 @@ export function AdminPage({
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
-      {children}
+      {fill ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : children}
     </div>
   );
 }

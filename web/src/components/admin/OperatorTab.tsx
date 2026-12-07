@@ -33,6 +33,11 @@ export type OperatorTabProps = {
   /** `host` sizes everything for a projector, `admin` for a work screen. */
   variant?: "host" | "admin";
   /**
+   * `light`: the HTML around the 3D view (toolbar, panels) follows the light admin pages. Default `dark`,
+   * the console look of the host screen. The 3D room and the drones look the same in both.
+   */
+  skin?: "dark" | "light";
+  /**
    * The `emergency_stop` message after the stop button: send it with `useChannel` on `swarm:{swarmId}`
    * (bridge) and `game:{code}` (game.ts ends the round). The sim's drones already land by themselves.
    */
@@ -144,6 +149,7 @@ export function OperatorTab({
   bridge,
   logs: extraLogs,
   variant = "admin",
+  skin = "dark",
   onEmergencyStop,
   onLog,
   hotkey,
@@ -180,6 +186,7 @@ export function OperatorTab({
   return (
     <section
       data-theme="admin"
+      data-skin={skin === "light" ? "light" : undefined}
       aria-label="Operator"
       className={cn(adminFonts, "@container flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface text-ink", className)}
     >
