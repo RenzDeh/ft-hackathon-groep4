@@ -11,7 +11,7 @@ import { useHostAccess } from "@/lib/realtime";
 import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 import { stageFor } from "@/lib/swarm";
 import type { Drone, GameSettings, Stroke } from "@/lib/types";
-import { loadHostGame } from "../setupStorage";
+import { useHostGame } from "../setupStorage";
 import { useHostLink, type RoomProgress, type ToRoom } from "./roomLink";
 import { useReportProgress, useRoomSwarm } from "./useRoomSwarm";
 
@@ -28,6 +28,8 @@ function noopSubscribe() {
  */
 export function HostRoom({ code }: { code: string }) {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  // Follows the saved game (a storage event from the host window): new settings change the room without a refresh.
+  const hostGame = useHostGame(code);
   if (!isClient) {
     return (
       <p role="status" className="p-10 text-body-lg text-on-sky-muted">
@@ -35,7 +37,6 @@ export function HostRoom({ code }: { code: string }) {
       </p>
     );
   }
-  const hostGame = loadHostGame(code);
   if (!hostGame) {
     return (
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-10">

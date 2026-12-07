@@ -56,6 +56,8 @@ export const presenceSchema = playerSchema.extend({
   area: playAreaSchema.optional(),
   ceilingHeight: ceilingHeightSchema.nullable().optional(),
   droneCount: z.number().int().min(1).max(MAX_DRONES).optional(),
+  /** Host only, on `swarm:{swarmId}`: the game mode (Repeat flies a bigger board), so a new mode shows before the next round. */
+  mode: gameModeSchema.optional(),
 });
 export type PresencePlayer = z.infer<typeof presenceSchema>;
 

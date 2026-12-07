@@ -187,6 +187,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
       area: hostGame.settings.area,
       ceilingHeight: hostGame.settings.ceilingHeight,
       droneCount: hostGame.settings.droneCount,
+      mode: hostGame.settings.mode,
     },
   });
 

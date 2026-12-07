@@ -6,6 +6,7 @@ import { LoadingState } from "@/components/admin/AdminStates";
 import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
 import {
   GameWatcher,
+  liveGameStage,
   liveGameStatus,
   useLiveGame,
   useReportGames,
@@ -74,11 +75,8 @@ function Watch({ rows, live, games, onPick, onGames }: { rows: Drone[] } & ViewP
   const swarmId = rows[0]?.swarm_id ?? live?.swarmId ?? DEMO_SWARM_ID;
   const game = useLiveGame(live?.code ?? null);
   const round = live ? game.round : null;
-  // After a refresh no start_round came in yet: the host's Presence already says where the game is played.
-  const announced = live?.droneCount
-    ? { droneCount: live.droneCount, area: live.area, ceilingHeight: live.ceilingHeight }
-    : null;
-  const stage = useSimStage(rows, round ?? announced);
+  // The host's Presence (also after a refresh, before any start_round) and new settings show at once.
+  const stage = useSimStage(rows, liveGameStage(live, round));
   const link = useSwarmLink({ swarmId, drones: rows, stage, watchOnly: true });
   // This view holds swarm:{swarmId}, so it tells the list which games run on it.
   useReportGames(swarmId, link.presence, link.connected, onGames);
