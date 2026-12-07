@@ -172,6 +172,8 @@ export function WaitingRoom({
   onLeave: () => void;
 }) {
   const others = players.filter((p) => p.id !== me.id);
+  // Many players: compact rows instead of big tiles, so the list stays short on a phone.
+  const dense = players.length > 9;
   const message =
     status === "reconnecting"
       ? "Lost the connection. Reconnecting…"
@@ -209,10 +211,10 @@ export function WaitingRoom({
               {players.length} / {MAX_PLAYERS}
             </span>
           </div>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-live="polite">
-            <PlayerTile player={me} you index={0} />
+          <ul className={cn("grid grid-cols-2 sm:grid-cols-3", dense ? "gap-2" : "gap-3")} aria-live="polite">
+            <PlayerTile player={me} you index={0} dense={dense} />
             {others.map((player, i) => (
-              <PlayerTile key={player.id} player={player} index={i + 1} />
+              <PlayerTile key={player.id} player={player} index={i + 1} dense={dense} />
             ))}
           </ul>
           {others.length === 0 && (
@@ -225,7 +227,31 @@ export function WaitingRoom({
   );
 }
 
-function PlayerTile({ player, you = false, index }: { player: Player; you?: boolean; index: number }) {
+function PlayerTile({
+  player,
+  you = false,
+  index,
+  dense = false,
+}: {
+  player: Player;
+  you?: boolean;
+  index: number;
+  dense?: boolean;
+}) {
+  if (dense) {
+    return (
+      <li
+        className={cn(
+          "flex min-w-0 animate-pop-in items-center gap-2 rounded-lg border-3 border-ink px-2 py-1.5 shadow-chunky-sm",
+          you ? "bg-yellow" : "bg-paper-sunken",
+        )}
+      >
+        <Avatar name={player.name} className="size-7! text-[11px]!" />
+        <span className="min-w-0 flex-1 truncate text-label">{player.name}</span>
+        {you && <span className="shrink-0 text-caption uppercase">You</span>}
+      </li>
+    );
+  }
   return (
     <li
       className={cn(
