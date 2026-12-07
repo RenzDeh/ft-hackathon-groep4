@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { LoadingState } from "@/components/admin/AdminStates";
 import { useClaimBridge } from "@/components/admin/BridgeMonitor";
@@ -29,15 +29,15 @@ const MOCK_TELEMETRY_MS = 500;
  * toolbar to play a round by hand: fly the mock drawing, crash a drone, end the
  * round, and a mock bridge that sends telemetry for the real drone.
  */
-export function SimDemo() {
+export function SimDemo({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
   const loaded = useSwarmDrones(DEMO_SWARM_ID);
   if (!loaded) {
     return <LoadingState label="Loading the demo swarm…" rows={0} className="p-6" />;
   }
-  return <Demo drones={loaded.drones} mock={loaded.source === "mock"} />;
+  return <Demo drones={loaded.drones} mock={loaded.source === "mock"} toolbarExtra={toolbarExtra} />;
 }
 
-function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
+function Demo({ drones: rows, mock, toolbarExtra }: { drones: Drone[]; mock: boolean; toolbarExtra?: ReactNode }) {
   const swarmId = rows[0]?.swarm_id ?? DEMO_SWARM_ID;
   // A new copy of the rows makes a new swarm: that is Reset swarm.
   const [generation, setGeneration] = useState(0);
@@ -85,6 +85,8 @@ function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
       onLog={log}
       logs={mock ? logs : undefined}
       toolbarActions={
+        <>
+        {toolbarExtra}
         <DemoMenu
           link={link}
           drawing={strokes.length > 0}
@@ -100,6 +102,7 @@ function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
           onMockBridge={setMockBridge}
           onReset={reset}
         />
+        </>
       }
     />
   );
