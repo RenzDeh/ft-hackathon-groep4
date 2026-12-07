@@ -4,11 +4,14 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { AdminButton } from "@/components/admin/AdminButton";
 import { LoadingState } from "@/components/admin/AdminStates";
 import { useClaimBridge } from "@/components/admin/BridgeMonitor";
+import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
 import { cn } from "@/components/ui/cn";
 import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmConsole } from "@/components/sim/SwarmConsole";
 import { useSwarmDrones } from "@/components/sim/useSwarmDrones";
 import { useSwarmLink, type SwarmLink } from "@/components/sim/useSwarmLink";
+import { liveGameStatus, useLiveGame, useReportGames, type LiveGameTarget } from "@/components/admin/useLiveGame";
+import { Select } from "@/components/admin/AdminField";
 import type { DroneLogInput } from "@/lib/drone";
 import { mockStrokes } from "@/lib/mocks";
 import { DEMO_SWARM_ID, type Drone, type DroneLog, type Stroke } from "@/lib/types";
@@ -23,22 +26,57 @@ const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
 /** How often the mock bridge sends telemetry, like the real bridge (a few times a second). */
 const MOCK_TELEMETRY_MS = 500;
 
+type LiveProps = {
+  /** The running game the sim shows; null: no game runs, the demo round. */
+  live: LiveGameTarget | null;
+  /** Every running game: more than one gives a choice. */
+  games: LiveGameTarget[];
+  onPick: (code: string) => void;
+  /** The games announced on the channel this sim holds (see useRunningGames in SimStage). */
+  onGames: (swarmId: string, codes: string[]) => void;
+};
+
 /**
  * The demo swarm (supabase/seed.sql, or the mock swarm without a database) in
  * the SwarmConsole the host screen uses, with a Demo round button in the sim's
  * toolbar to play a round by hand: fly the mock drawing, crash a drone, end the
  * round, and a mock bridge that sends telemetry for the real drone.
+ * A running game shows on its own: its swarm flies its drawings instead (mode 1), as on the room page.
  */
-export function SimDemo({ toolbarExtra }: { toolbarExtra?: ReactNode }) {
-  const loaded = useSwarmDrones(DEMO_SWARM_ID);
+export function SimDemo({ toolbarExtra, ...liveProps }: { toolbarExtra?: ReactNode } & LiveProps) {
+  const { live } = liveProps;
+  const loaded = useSwarmDrones(live?.swarmId ?? DEMO_SWARM_ID);
   if (!loaded) {
-    return <LoadingState label="Loading the demo swarm…" rows={0} className="p-6" />;
+    return (
+      <LoadingState
+        label={live ? "Loading the swarm of the game…" : "Loading the demo swarm…"}
+        rows={0}
+        className="p-6"
+      />
+    );
   }
-  return <Demo drones={loaded.drones} mock={loaded.source === "mock"} toolbarExtra={toolbarExtra} />;
+  // Another swarm: a fresh sim, with its own drones and channel.
+  return (
+    <Demo
+      key={live?.swarmId ?? DEMO_SWARM_ID}
+      drones={loaded.drones}
+      mock={loaded.source === "mock"}
+      toolbarExtra={toolbarExtra}
+      {...liveProps}
+    />
+  );
 }
 
-function Demo({ drones: rows, mock, toolbarExtra }: { drones: Drone[]; mock: boolean; toolbarExtra?: ReactNode }) {
-  const swarmId = rows[0]?.swarm_id ?? DEMO_SWARM_ID;
+function Demo({
+  drones: rows,
+  mock,
+  toolbarExtra,
+  live,
+  games,
+  onPick,
+  onGames,
+}: { drones: Drone[]; mock: boolean; toolbarExtra?: ReactNode } & LiveProps) {
+  const swarmId = rows[0]?.swarm_id ?? live?.swarmId ?? DEMO_SWARM_ID;
   // A new copy of the rows makes a new swarm: that is Reset swarm.
   const [generation, setGeneration] = useState(0);
   const drones = useMemo(() => (generation >= 0 ? [...rows] : rows), [rows, generation]);
@@ -65,9 +103,23 @@ function Demo({ drones: rows, mock, toolbarExtra }: { drones: Drone[]; mock: boo
   const link = useSwarmLink({ swarmId, drones, onLog: log });
   // The sidebar's bridge status comes from this channel while the sim is open.
   useClaimBridge(swarmId, link.bridge);
-  const [strokes, setStrokes] = useState<Stroke[]>(NO_STROKES);
+  // This sim holds swarm:{swarmId}, so it tells the stage which games run on it.
+  useReportGames(swarmId, link.presence, link.connected, onGames);
+  const [demoStrokes, setStrokes] = useState<Stroke[]>(NO_STROKES);
   const [mockBridge, setMockBridge] = useState(false);
   useMockBridge(link, mockBridge);
+
+  // Live game: the drones fly the finished drawing and go home at the end of the round. The emergency stop
+  // goes out on swarm:{swarmId}, where the host screen hears it and ends the round.
+  const game = useLiveGame(live?.code ?? null);
+  const strokes = live ? game.strokes : demoStrokes;
+  const status = live ? liveGameStatus(live.code, game) : null;
+  // The host picked the next turn after a stop: fresh drones on their standby spots, like the room page.
+  const [seenTurn, setSeenTurn] = useState(game.turn);
+  if (seenTurn !== game.turn) {
+    setSeenTurn(game.turn);
+    if (link.swarm.some((drone) => drone.stopped)) setGeneration((g) => g + 1);
+  }
 
   function reset() {
     setGeneration((g) => g + 1);
@@ -76,35 +128,74 @@ function Demo({ drones: rows, mock, toolbarExtra }: { drones: Drone[]; mock: boo
   }
 
   return (
-    <SwarmConsole
-      className="flex-1"
-      skin="light"
-      link={link}
-      drones={drones}
-      strokes={strokes}
-      onLog={log}
-      logs={mock ? logs : undefined}
-      toolbarActions={
-        <>
-        {toolbarExtra}
-        <DemoMenu
-          link={link}
-          drawing={strokes.length > 0}
-          mockBridge={mockBridge}
-          events={logs.slice(0, 3)}
-          onFly={() => setStrokes(mockStrokes)}
-          onEnd={() => setStrokes(NO_STROKES)}
-          onCrash={() => {
-            if (!crashRandomDrone(link.swarm, { swarmId, log: log ?? localLog })) {
-              localLog({ swarm_id: swarmId, drone_id: null, level: "warn", type: "demo", message: "No drone holds a point yet" });
-            }
-          }}
-          onMockBridge={setMockBridge}
-          onReset={reset}
-        />
-        </>
-      }
-    />
+    <div className="flex min-h-0 flex-1 flex-col">
+      {SUPABASE_CONFIGURED && (
+        // The running game shows on its own; with several games at once, pick which one.
+        <div className="flex min-h-9 items-center gap-2 border-b border-line bg-surface px-3 py-1 text-ui-sm">
+          <span className="shrink-0 font-mono text-mono-sm text-accent-ink uppercase">
+            {live ? `Live · ${live.code}` : "No game running"}
+          </span>
+          <p role="status" aria-live="polite" className="min-w-0 flex-1 truncate">
+            {live ? status : "Start a game on the host screen and it shows here. Until then: Demo round."}
+          </p>
+          {live && games.length > 1 && (
+            <Select
+              aria-label="Running game to show"
+              value={live.code}
+              onChange={(event) => onPick(event.target.value)}
+              className="w-auto shrink-0"
+            >
+              {games.map((game) => (
+                <option key={game.code} value={game.code}>
+                  Game {game.code}
+                </option>
+              ))}
+            </Select>
+          )}
+        </div>
+      )}
+      <SwarmConsole
+        className="flex-1"
+        skin="light"
+        link={link}
+        drones={drones}
+        strokes={strokes}
+        onLog={log}
+        logs={mock ? logs : undefined}
+        toolbarActions={
+          <>
+            {toolbarExtra}
+            <DemoMenu
+              link={link}
+              live={live !== null}
+              drawing={strokes.length > 0}
+              mockBridge={mockBridge}
+              events={logs.slice(0, 3)}
+              onFly={() => setStrokes(mockStrokes)}
+              onEnd={() => setStrokes(NO_STROKES)}
+              onCrash={() => {
+                if (
+                  !crashRandomDrone(link.swarm, {
+                    swarmId,
+                    log: log ?? localLog,
+                  })
+                ) {
+                  localLog({
+                    swarm_id: swarmId,
+                    drone_id: null,
+                    level: "warn",
+                    type: "demo",
+                    message: "No drone holds a point yet",
+                  });
+                }
+              }}
+              onMockBridge={setMockBridge}
+              onReset={reset}
+            />
+          </>
+        }
+      />
+    </div>
   );
 }
 
@@ -142,6 +233,7 @@ function useMockBridge(link: SwarmLink, on: boolean) {
 
 function DemoMenu({
   link,
+  live,
   drawing,
   mockBridge,
   events,
@@ -152,6 +244,8 @@ function DemoMenu({
   onReset,
 }: {
   link: SwarmLink;
+  /** A live game draws: only the crash and the mock bridge stay here. */
+  live: boolean;
   drawing: boolean;
   mockBridge: boolean;
   events: DroneLog[];
@@ -193,17 +287,23 @@ function DemoMenu({
           className="absolute top-full right-2 mt-1 flex w-80 max-w-[calc(100%-1rem)] flex-col rounded-md border border-line bg-surface-raised text-ui shadow-raised"
         >
           <div className="flex flex-col gap-2 p-3">
-            <h3 className="text-ui-sm text-ink-muted">Play a round with the mock drawing</h3>
-            <AdminButton variant="primary" size="sm" block disabled={drawing} onClick={onFly}>
-              Fly mock drawing
-            </AdminButton>
-            <div className="grid grid-cols-2 gap-2">
+            <h3 className="text-ui-sm text-ink-muted">
+              {live ? "The live game draws: test a crash while the drones fly" : "Play a round with the mock drawing"}
+            </h3>
+            {!live && (
+              <AdminButton variant="primary" size="sm" block disabled={drawing} onClick={onFly}>
+                Fly mock drawing
+              </AdminButton>
+            )}
+            <div className={cn("grid gap-2", live ? "grid-cols-1" : "grid-cols-2")}>
               <AdminButton size="sm" disabled={!drawing} onClick={onCrash}>
                 Crash a drone
               </AdminButton>
-              <AdminButton size="sm" disabled={!drawing} onClick={onEnd}>
-                End round
-              </AdminButton>
+              {!live && (
+                <AdminButton size="sm" disabled={!drawing} onClick={onEnd}>
+                  End round
+                </AdminButton>
+              )}
             </div>
             <AdminButton variant="ghost" size="sm" block onClick={onReset}>
               Reset swarm

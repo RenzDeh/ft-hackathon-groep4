@@ -12,7 +12,7 @@ import {
   type SwarmDrone,
 } from "@/lib/drone";
 import { useChannel } from "@/lib/realtime";
-import { channels, parseSwarmMessage, type Drone, type SwarmMessage } from "@/lib/types";
+import { channels, parseSwarmMessage, type Drone, type PresencePlayer, type SwarmMessage } from "@/lib/types";
 import { applyCommand } from "./flight";
 
 /** No telemetry for this long: the bridge is gone, the real drone counts as not connected. */
@@ -37,6 +37,10 @@ export type SwarmLink = {
   bridge: BridgeStatus;
   /** Signal strength per real drone (`rssi` in drone_telemetry). Changes in place; read it, do not render from it. */
   signals: ReadonlyMap<string, number>;
+  /** The channel is subscribed. */
+  connected: boolean;
+  /** Who is on `swarm:{swarmId}` (Presence): a host screen running a game on this swarm announces itself here. */
+  presence: PresencePlayer[];
 };
 
 /**
@@ -95,7 +99,11 @@ export function useSwarmLink({
     [swarmId, signals],
   );
 
-  const { send } = useChannel<SwarmMessage>(SUPABASE_CONFIGURED ? channels.swarm(swarmId) : null, receive, {
+  const {
+    send,
+    connected,
+    players: presence,
+  } = useChannel<SwarmMessage>(SUPABASE_CONFIGURED ? channels.swarm(swarmId) : null, receive, {
     parse: parseSwarmMessage,
   });
 
@@ -128,5 +136,5 @@ export function useSwarmLink({
     return () => window.clearInterval(id);
   }, []);
 
-  return { swarmId, swarm, send, receive, bridge, signals };
+  return { swarmId, swarm, send, receive, bridge, signals, connected, presence };
 }

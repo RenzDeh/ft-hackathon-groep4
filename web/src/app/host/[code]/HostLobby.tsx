@@ -247,9 +247,11 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     [onMessage, swarmId],
   );
 
-  // The bridge listens here: an emergency stop also lands the real drone.
+  // The bridge listens here: an emergency stop also lands the real drone. The host's Presence here announces
+  // the game, so /admin/sim finds the running game of a swarm and shows it without a code.
   const { send: sendSwarm } = useChannel<SwarmMessage>(REALTIME_READY ? channels.swarm(swarmId) : null, onSwarmMessage, {
     parse: parseSwarmMessage,
+    presence: { id: `host-${code}`, name: hostGame.hostName, role: "host" },
   });
 
   useEffect(() => {
