@@ -39,6 +39,44 @@ export type PhoneRound = {
 
 const MAX_FEED = 60;
 
+const roundKey = (code: string) => `dronedraw:round:${code}`;
+/** A saved turn older than this belongs to another session. */
+const MAX_SAVED_AGE_MS = 30 * 60 * 1000;
+/** A running turn whose timer ran out this long ago has surely moved on: wait for the host instead. */
+const STALE_TURN_MS = 30 * 1000;
+
+/**
+ * Keeps this tab's turn in sessionStorage, so a reload mid-round comes back in the same phase with the same
+ * chat, scores and (for the drawer) drawing. The host's catch-up then corrects whatever changed meanwhile.
+ */
+export function saveRound(code: string, round: PhoneRound | null) {
+  try {
+    if (round) sessionStorage.setItem(roundKey(code), JSON.stringify({ savedAt: Date.now(), round }));
+    else sessionStorage.removeItem(roundKey(code));
+  } catch {
+    // Private mode or full storage: a reload then waits for the host, like before.
+  }
+}
+
+export function loadRound(code: string, now: number = Date.now()): PhoneRound | null {
+  try {
+    const raw = sessionStorage.getItem(roundKey(code));
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { savedAt?: unknown; round?: PhoneRound };
+    const round = saved.round;
+    if (typeof saved.savedAt !== "number" || now - saved.savedAt > MAX_SAVED_AGE_MS) return null;
+    if (!round || typeof round.round !== "number" || typeof round.drawerId !== "string" || !Array.isArray(round.feed)) {
+      return null;
+    }
+    const endsAt = round.phase === "choosing" ? round.chooseEndsAt : round.phase === "drawing" ? round.drawEndsAt : null;
+    if (endsAt !== null && now - endsAt > STALE_TURN_MS) return null;
+    // Speech bubbles are a few seconds of fun, not state.
+    return { ...round, bubbles: {} };
+  } catch {
+    return null;
+  }
+}
+
 function secondsUntil(endsAt: number, now: number) {
   return Math.max(1, Math.round((endsAt - now) / 1000));
 }
@@ -140,6 +178,8 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
     }
     case "correct_guess": {
       if (!round) return round;
+      // Sent again when the phone reconnects (catch-up): only the scores can be news.
+      if (round.guessedIds.includes(msg.playerId)) return { ...round, scores: msg.scores };
       const next = withLine(round, { playerId: msg.playerId, text: "guessed the word!", tone: "correct" }, now);
       return {
         ...next,
@@ -153,6 +193,10 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       return round ? withLine(round, { text: `${msg.player.name} joined`, tone: "system" }, now) : round;
     case "round_end": {
       if (!round) return round;
+      // Catch-up after a reconnect: the same end again must not restart the end screen or repeat the word.
+      if (round.phase === "round_end" && round.round === msg.round) {
+        return { ...round, scores: msg.scores, gameOver: msg.gameOver, endWord: msg.word || round.endWord };
+      }
       const ended: PhoneRound = {
         ...round,
         phase: "round_end",

@@ -159,6 +159,7 @@ export function PlayerRound({
               onStroke={onStroke}
               maxInk={maxInk}
               onInkChange={(used) => setInk({ turnKey, used })}
+              initialStrokes={round.strokes}
               disabled={!editable}
               label={round.drawingDone ? "Your finished drawing" : "Draw here"}
             />
@@ -213,7 +214,8 @@ export function PlayerRound({
             <div className="hidden lg:block">{guessArea}</div>
           </Chat>
         }
-        footer={<div className="lg:hidden">{guessArea}</div>}
+        // On its side the drawer needs the height for the tools; their guess field is off anyway.
+        footer={<div className={cn("lg:hidden", drawing && "short:hidden")}>{guessArea}</div>}
         overlay={
           round.phase === "round_end" && (
             <RoundEndCard
@@ -230,7 +232,11 @@ export function PlayerRound({
               meId={me.id}
             >
               <p role="status">
-                {round.gameOver ? "The final scores are coming up…" : "The next round starts when the drones are back on standby…"}
+                {round.gameOver
+                  ? "The final scores are coming up…"
+                  : round.endReason === "emergency_stop"
+                    ? "The host starts the next round once it's safe."
+                    : "The next round starts when the drones are back on standby…"}
               </p>
             </RoundEndCard>
           )

@@ -33,6 +33,7 @@ export function HostRound({
   room,
   stopped,
   returnNotice,
+  drawerAway = false,
   onEmergencyStop,
   onContinue,
   badge,
@@ -46,6 +47,8 @@ export function HostRound({
   stopped: boolean;
   /** The last round started before every drone was back. */
   returnNotice: string | null;
+  /** The drawer's phone is gone; the turn ends soon unless it comes back. */
+  drawerAway?: boolean;
   onEmergencyStop: () => void;
   onContinue: () => void;
   badge: ReactNode;
@@ -76,7 +79,7 @@ export function HostRound({
 
   // Counts only come from the room page (sim); real drones send no telemetry to the host yet.
   const droneStatus = stopped
-    ? "Emergency stop: every drone landed"
+    ? "Emergency stop: all drones are landing"
     : game.phase === "choosing_word"
       ? (returnNotice ?? "Drones on standby")
       : game.phase === "drawing" && !game.drawingDone
@@ -142,7 +145,16 @@ export function HostRound({
           {game.drawerId && (
             <Avatar name={drawerName} className="size-20 animate-bob text-[32px] lg:size-32 lg:text-[52px]" />
           )}
-          <h1 className="font-display text-heading-2 lg:text-display-lg">{headline}</h1>
+          <h1 className="max-w-full font-display text-heading-2 break-words lg:text-display-lg">{headline}</h1>
+
+          {drawerAway && (
+            <p
+              role="status"
+              className="max-w-full rounded-md border-3 border-ink bg-warning px-4 py-2 text-body-lg text-ink shadow-chunky-sm"
+            >
+              {drawerName} lost connection. Waiting a few seconds, then the next player draws.
+            </p>
+          )}
 
           {game.phase === "drawing" && game.word && (
             <p className="max-w-full rounded-md border-3 border-ink bg-paper-sunken px-4 py-2 lg:px-6">

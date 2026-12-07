@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone on its side: little height, below the desktop layout. `short:` utilities give it a two-column game screen. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 540px) and (width < 64rem));
+
 /* Drone Games design system "Arcade", source: design-system/tokens.json */
 /* Night sky full of drone lights, chunky paper cards with a thick ink outline and a hard shadow */
 

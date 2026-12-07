@@ -70,6 +70,18 @@ export function RoundEndCard({
           large && "lg:max-w-3xl",
         )}
       >
+        {reason === "emergency_stop" && (
+          <p
+            role="alert"
+            className={cn(
+              "rounded-md border-3 border-ink bg-danger px-4 py-2 text-center font-display text-[20px] text-ink shadow-chunky-sm",
+              large && "lg:text-heading-3",
+            )}
+          >
+            Emergency stop: all drones are landing
+          </p>
+        )}
+
         <div className="flex flex-col items-center gap-1 text-center">
           <span className={cn("text-caption uppercase text-ink-muted tabular-nums", large && "lg:text-body")}>
             {gameOver ? "Game over" : `Round ${round} of ${totalRounds}`}
@@ -97,7 +109,7 @@ export function RoundEndCard({
           )}
         </div>
 
-        <table className={cn("w-full border-separate border-spacing-y-1.5 text-left", large && "lg:text-[20px]")}>
+        <table className={cn("w-full table-fixed border-separate border-spacing-y-1.5 text-left", large && "lg:text-[20px]")}>
           <caption className="sr-only">{gameOver ? "Final scores" : "Scores after this round"}</caption>
           <thead>
             <tr className="text-caption uppercase text-ink-muted">
@@ -105,10 +117,10 @@ export function RoundEndCard({
                 #
               </th>
               <th scope="col">Player</th>
-              <th scope="col" className="text-right">
+              <th scope="col" className={cn("w-16 text-right sm:w-24", large && "lg:w-32")}>
                 This round
               </th>
-              <th scope="col" className="pr-2 pl-3 text-right">
+              <th scope="col" className={cn("w-16 pr-2 pl-3 text-right sm:w-20", large && "lg:w-28")}>
                 Total
               </th>
             </tr>
