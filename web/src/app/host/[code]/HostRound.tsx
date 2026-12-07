@@ -141,7 +141,7 @@ export function HostRound({
       canvas={
         <section
           aria-label="Turn"
-          className="relative flex w-full flex-col items-center justify-center gap-4 rounded-lg border-3 border-ink bg-paper px-4 py-6 text-center text-ink shadow-chunky sm:gap-6 lg:h-full lg:py-10"
+          className="relative flex size-full flex-col items-center justify-center-safe overflow-y-auto gap-4 rounded-lg border-3 border-ink bg-paper px-4 py-6 text-center text-ink shadow-chunky sm:gap-6 lg:py-10"
         >
           {game.drawerId && (
             <Avatar name={drawerName} className="size-20 animate-bob text-[32px] lg:size-32 lg:text-[52px]" />

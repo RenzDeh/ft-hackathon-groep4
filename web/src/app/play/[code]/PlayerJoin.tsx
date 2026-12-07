@@ -389,7 +389,8 @@ function WaitingRoom({
             <Dots />
             {message}
           </p>
-          <Button variant="ghost" onClick={onLeave} className="text-ink-muted enabled:hover:bg-paper-sunken">
+          {/* `!`: the ghost variant's light text would win and vanish on the paper panel. */}
+          <Button variant="ghost" onClick={onLeave} className="text-ink-muted! enabled:hover:bg-paper-sunken">
             Leave game
           </Button>
         </Panel>

@@ -3,10 +3,18 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 
+/** The screen got at least this much shorter than the page: an on-screen keyboard is open. */
+const KEYBOARD_PX = 150;
+
 /**
  * The skribbl.io-style game screen. Desktop (lg): players | top bar + canvas | chat.
- * Mobile: top bar, canvas at full width, then players and chat side by side, `footer` stuck to the bottom.
- * The page never scrolls; only the lists inside do.
+ * Mobile: top bar, canvas, then players and chat side by side, `footer` stuck to the bottom.
+ * The page never scrolls; only the lists inside do. Every part is sized from the height that is really
+ * left (the keyboard takes half a phone screen), so nothing overlaps or gets cut off.
+ *
+ * `canvas` fills a 4:3 box that always fits its area. `focus` says what a phone needs most:
+ * "canvas" (the drawer: big canvas, small lists) or "chat" (a guesser: a small status box, big chat,
+ * and while the keyboard is open the status box makes way for the chat).
  */
 export function GameLayout({
   topBar,
@@ -16,6 +24,7 @@ export function GameLayout({
   chat,
   footer,
   overlay,
+  focus = "canvas",
   projector = false,
 }: {
   topBar: ReactNode;
@@ -26,34 +35,59 @@ export function GameLayout({
   footer?: ReactNode;
   /** A card over the whole game screen (end of the round), outside the grid. */
   overlay?: ReactNode;
-  /** Host screen: wider side columns on big screens, so names and chat read from the back of the room. */
+  focus?: "canvas" | "chat";
+  /** Host screen: wider side columns on big screens, so names and chat read from the back of the room. `canvas` fills its whole area. */
   projector?: boolean;
 }) {
   useNoPageScroll();
   const viewport = useVisualViewport();
+  const typing = focus === "chat" && viewport?.keyboard === true;
 
   return (
     <main
       style={viewport ? { height: viewport.height, transform: `translateY(${viewport.top}px)` } : undefined}
       className={cn(
-        "mx-auto grid h-dvh w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-2 overflow-hidden overscroll-none px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-4 lg:px-6 lg:py-6",
+        "mx-auto grid h-dvh w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] gap-2 overflow-hidden overscroll-none px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-4 lg:px-6 lg:py-6",
+        // Phone rows: top bar | canvas + tools | players + chat | footer.
+        typing
+          ? "grid-rows-[auto_minmax(0,1fr)_auto]"
+          : focus === "chat"
+            ? "grid-rows-[auto_minmax(0,min(36%,17rem))_minmax(0,1fr)_auto]"
+            : "grid-rows-[auto_minmax(0,1fr)_minmax(0,min(22%,11rem))_auto]",
         projector && "max-w-none xl:grid-cols-[320px_minmax(0,1fr)_400px] 2xl:grid-cols-[360px_minmax(0,1fr)_460px]",
         // Phone on its side: canvas left at full height, everything else in a column on the right.
         "short:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] short:grid-rows-[auto_auto_minmax(0,1fr)_auto] short:pr-[max(0.5rem,env(safe-area-inset-right))] short:pl-[max(0.5rem,env(safe-area-inset-left))]",
       )}>
-      <div className="lg:col-start-2 lg:row-start-1 short:col-start-2 short:row-start-1">{topBar}</div>
+      <div className="min-w-0 lg:col-start-2 lg:row-start-1 short:col-start-2 short:row-start-1">{topBar}</div>
 
-      <div className="flex min-h-0 flex-col items-center gap-2 sm:gap-3 lg:col-start-2 lg:row-start-2 short:contents">
+      <div
+        className={cn(
+          "flex min-h-0 min-w-0 flex-col justify-center gap-2 [container-type:size] sm:gap-3 lg:col-start-2 lg:row-start-2 short:contents",
+          typing && "max-lg:hidden",
+        )}
+      >
+        {/* At most as high as a 4:3 canvas at full width, so the tools sit right under the canvas. */}
         <div
           className={cn(
-            "w-full max-w-[min(100%,calc((100dvh-24rem)*4/3))] min-w-[min(100%,18rem)] lg:max-w-[min(100%,calc((100dvh-15rem)*4/3))]",
-            "short:col-start-1 short:row-span-4 short:row-start-1 short:min-w-0 short:max-w-[min(100%,calc((100dvh-1.5rem)*4/3))] short:self-center short:justify-self-center",
-            projector && "lg:h-full lg:max-w-none",
+            "relative min-h-0 w-full flex-1 [container-type:size]",
+            !projector && focus === "canvas" && "max-h-[75cqw] lg:max-h-none",
+            "short:col-start-1 short:row-span-4 short:row-start-1 short:max-h-none",
           )}
         >
-          {canvas}
+          <div
+            className={cn(
+              "absolute inset-0 m-auto",
+              projector
+                ? "size-full"
+                : focus === "chat"
+                  ? "size-full lg:h-[min(100cqh,calc(100cqw*3/4))] lg:w-[min(100cqw,calc(100cqh*4/3))] short:h-[min(100cqh,calc(100cqw*3/4))] short:w-[min(100cqw,calc(100cqh*4/3))]"
+                  : "h-[min(100cqh,calc(100cqw*3/4))] w-[min(100cqw,calc(100cqh*4/3))]",
+            )}
+          >
+            {canvas}
+          </div>
         </div>
-        {tools && <div className="contents short:col-start-2 short:row-start-2 short:block">{tools}</div>}
+        {tools && <div className="shrink-0 short:col-start-2 short:row-start-2">{tools}</div>}
       </div>
 
       <div className="grid min-h-0 grid-cols-2 gap-2 sm:gap-3 lg:contents short:col-start-2 short:row-start-3">
@@ -82,13 +116,17 @@ export function GameLayout({
  * so the guess field stays right above the keyboard.
  */
 function useVisualViewport() {
-  const [viewport, setViewport] = useState<{ height: number; top: number } | null>(null);
+  const [viewport, setViewport] = useState<{ height: number; top: number; keyboard: boolean } | null>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
     function update() {
       if (!vv) return;
-      setViewport({ height: Math.round(vv.height), top: Math.round(vv.offsetTop) });
+      // The layout viewport keeps its height when the keyboard opens; the visual viewport shrinks.
+      // Only upright: a phone on its side keeps the canvas | column layout.
+      const keyboard =
+        vv.height < document.documentElement.clientHeight - KEYBOARD_PX && window.matchMedia("(orientation: portrait)").matches;
+      setViewport({ height: Math.round(vv.height), top: Math.round(vv.offsetTop), keyboard });
     }
     update();
     vv.addEventListener("resize", update);

@@ -21,6 +21,8 @@ import type { GameMessage, Player } from "@/lib/types";
 import { nextDrawerId, type PhoneRound } from "./round";
 
 const WORD_BUTTONS = ["primary", "cyan", "pink"] as const;
+/** Top bar text: smaller on a phone, so it fits on at most two lines. */
+const TOP_TEXT = "font-display text-[19px] leading-6 sm:text-heading-3";
 
 export function PlayerRound({
   round,
@@ -102,13 +104,13 @@ export function PlayerRound({
 
   const center =
     round.phase === "choosing" ? (
-      <span className="font-display text-heading-3">{drawing ? "Pick a word" : `${drawerName} is choosing a word…`}</span>
+      <span className={TOP_TEXT}>{drawing ? "Pick a word" : `${drawerName} is choosing a word…`}</span>
     ) : round.phase === "round_end" ? (
-      <span className="font-display text-heading-3">
+      <span className={TOP_TEXT}>
         The word was <span className="capitalize">{round.endWord || "a secret"}</span>
       </span>
     ) : drawing && round.word ? (
-      <span className="font-display text-heading-3">
+      <span className={TOP_TEXT}>
         Draw: <span className="capitalize">{round.word}</span>
       </span>
     ) : (
@@ -150,6 +152,7 @@ export function PlayerRound({
   return (
     <>
       <GameLayout
+        focus={canDraw ? "canvas" : "chat"}
         topBar={<GameTopBar round={round.round} totalRounds={round.totalRounds} timer={timer} center={center} badge={badge} />}
         canvas={
           canDraw ? (
@@ -229,8 +232,8 @@ export function PlayerRound({
             <div className="hidden lg:block">{guessArea}</div>
           </Chat>
         }
-        // On its side the drawer needs the height for the tools; their guess field is off anyway.
-        footer={<div className={cn("lg:hidden", drawing && "short:hidden")}>{guessArea}</div>}
+        // The drawer can't guess: on a phone their screen needs the height for the canvas and the tools.
+        footer={drawing ? undefined : <div className="lg:hidden">{guessArea}</div>}
         overlay={
           round.phase === "round_end" && (
             <RoundEndCard
@@ -291,12 +294,18 @@ function ConfirmClear({ onClear, onCancel }: { onClear: () => void; onCancel: ()
   );
 }
 
-/** Takes the canvas's place for guessers: same size, so the layout doesn't jump between drawer and guesser. */
+/** Takes the canvas's place for guessers. Fills its area; with little room the avatar makes way for the text. */
 function LookUp({ avatar, children }: { avatar: string; children: ReactNode }) {
   return (
-    <div className="grid aspect-[4/3] w-full place-items-center rounded-lg border-3 border-ink bg-paper p-4 text-ink shadow-chunky">
-      <p role="status" className="flex animate-pop-in flex-col items-center gap-3 text-center font-display text-heading-3 sm:text-heading-2">
-        <Avatar name={avatar} className="size-16 animate-bob text-[24px] sm:size-20 sm:text-[30px]" />
+    <div className="grid size-full place-items-center overflow-hidden rounded-lg border-3 border-ink bg-paper p-3 text-ink shadow-chunky [container-type:size] sm:p-4">
+      <p
+        role="status"
+        className="flex animate-pop-in flex-col items-center gap-2 text-center font-display text-[20px] leading-6 sm:gap-3 sm:text-heading-2 [@container(max-height:150px)]:text-[18px]"
+      >
+        <Avatar
+          name={avatar}
+          className="size-14 animate-bob text-[21px] sm:size-20 sm:text-[30px] [@container(max-height:150px)]:hidden"
+        />
         <span>{children}</span>
       </p>
     </div>
