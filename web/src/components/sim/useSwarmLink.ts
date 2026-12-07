@@ -61,6 +61,7 @@ export function useSwarmLink({
   onLog,
   swarm: givenSwarm,
   stage,
+  watchOnly = false,
 }: {
   swarmId: string;
   /** The rows of the swarm, e.g. from useSwarmDrones. */
@@ -74,6 +75,11 @@ export function useSwarmLink({
   swarm?: SwarmDrone[];
   /** Where the drones fly (stageFor in lib/swarm.ts): their standby spots and speed. Default: the classroom. */
   stage?: Stage;
+  /**
+   * Only watch (the public /sim): listen on the channel, but never send. The real drone's commands stay on
+   * this screen, so a viewer never adds commands for the bridge next to the host and the admin sim.
+   */
+  watchOnly?: boolean;
 }): SwarmLink {
   const swarmRef = useRef<SwarmDrone[]>([]);
   const lastTelemetry = useRef(0);
@@ -117,9 +123,9 @@ export function useSwarmLink({
     // A low battery: log it, and a drone that lands on an empty battery hands its point to a reserve.
     const list: SwarmDrone[] = [];
     const onEvent = (event: DroneEvent) => handleDroneEvent(list, event, { swarmId, log: onLog });
-    list.push(...createSwarm(drones, { send, onEvent, stage }));
+    list.push(...createSwarm(drones, { send: watchOnly ? undefined : send, onEvent, stage }));
     return list;
-  }, [givenSwarm, drones, send, swarmId, onLog, stage]);
+  }, [givenSwarm, drones, send, swarmId, onLog, stage, watchOnly]);
   const swarm = givenSwarm ?? ownSwarm ?? NO_DRONES;
   useEffect(() => {
     swarmRef.current = swarm;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { applyRoundMessage, type PhoneRound } from "@/app/play/[code]/round";
 import { useChannel } from "@/lib/realtime";
-import { channels, type GameMessage, type PlayArea, type PresencePlayer, type Stroke } from "@/lib/types";
+import { channels, DEMO_SWARM_ID, type GameMessage, type PlayArea, type PresencePlayer, type Stroke } from "@/lib/types";
 import { SUPABASE_CONFIGURED } from "./useDroneLogs";
 
 /**
@@ -143,3 +143,22 @@ export function GameWatcher({
 }
 
 function ignore() {}
+
+/**
+ * The games running right now, per swarm: each host screen announces its game in the Presence of its swarm's
+ * channel (HostLobby). `swarmIds`: the swarms there are (null while loading). `watch`: the swarms to listen to,
+ * with a GameWatcher each (except the one a sim already holds); they call `report`.
+ */
+export function useRunningGames(swarmIds: string[] | null) {
+  const [hosts, setHosts] = useState<Record<string, AnnouncedGame[]>>({});
+  const report = useCallback((swarmId: string, games: AnnouncedGame[]) => {
+    setHosts((current) =>
+      JSON.stringify(current[swarmId] ?? []) === JSON.stringify(games) ? current : { ...current, [swarmId]: games },
+    );
+  }, []);
+  const watch = SUPABASE_CONFIGURED && swarmIds ? [...new Set([DEMO_SWARM_ID, ...swarmIds])] : [];
+  const list: LiveGameTarget[] = Object.entries(hosts).flatMap(([swarmId, games]) =>
+    games.map((game) => ({ ...game, swarmId })),
+  );
+  return { list, watch, report };
+}
