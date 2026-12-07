@@ -49,6 +49,7 @@ export function PlayerRound({
   const inkUsed = ink.turnKey === turnKey ? ink.used : 0;
   const maxInk = maxInkLength(round.droneCount);
   const inkLeft = maxInk > 0 ? Math.max(0, 1 - inkUsed / maxInk) : 0;
+  const repeat = round.mode === "repeat";
   const drawing = round.drawerId === me.id;
   const nameOf = (id: string | undefined) => (id === me.id ? me.name : (players.find((p) => p.id === id)?.name ?? "Someone"));
   const drawerName = drawing ? "You" : nameOf(round.drawerId);
@@ -158,10 +159,14 @@ export function PlayerRound({
               color={color}
               onStroke={onStroke}
               maxInk={maxInk}
+              singleStroke={repeat}
+              onReplace={(ids) => {
+                for (const strokeId of ids) onDrawingEdit({ type: "stroke_removed", drawerId: me.id, strokeId });
+              }}
               onInkChange={(used) => setInk({ turnKey, used })}
               initialStrokes={round.strokes}
               disabled={!editable}
-              label={round.drawingDone ? "Your finished drawing" : "Draw here"}
+              label={round.drawingDone ? "Your finished path" : repeat ? "Draw one path" : "Draw here"}
             />
           ) : (
             // Guessers read the drawing from the drones (or the 3D room), never from their phone.
@@ -171,7 +176,9 @@ export function PlayerRound({
                 : round.phase === "round_end"
                   ? "Round over"
                   : round.drawingDone
-                    ? "Look up! The drones are drawing it"
+                    ? repeat
+                      ? "Look up! The drones are flying the path"
+                      : "Look up! The drones are drawing it"
                     : `${drawerName} is drawing… get ready to look up!`}
             </LookUp>
           )
@@ -180,10 +187,13 @@ export function PlayerRound({
           canDraw ? (
             round.drawingDone ? (
               <p role="status" className="rounded-pill border-3 border-ink bg-lime px-4 py-2 text-label text-ink shadow-chunky-sm">
-                Done! The drones are flying your drawing.
+                {repeat ? "Done! The drones are flying your path in a loop." : "Done! The drones are flying your drawing."}
               </p>
             ) : (
               <div className="flex w-full max-w-3xl flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-3">
+                {repeat && (
+                  <p className="w-full text-center text-label text-ink-muted">Draw one path, the drones fly it in a loop</p>
+                )}
                 <InkBar remaining={inkLeft} droneCount={round.droneCount} className="lg:order-3 lg:w-60" />
                 <ColorPicker value={color} onChange={setColor} className="w-full lg:w-auto" />
                 <div className="grid grid-cols-3 gap-2 lg:flex">
