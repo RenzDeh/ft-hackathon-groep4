@@ -183,10 +183,10 @@ export function OperatorTab({
       aria-label="Operator"
       className={cn(adminFonts, "@container flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface text-ink", className)}
     >
-      <header className="flex shrink-0 flex-col gap-2 border-b border-line bg-surface-raised px-4 py-3">
-        <div className="flex min-h-tap-min items-center justify-between gap-3">
+      <header className="flex shrink-0 flex-col gap-1 border-b border-line bg-surface-raised px-4 py-2">
+        <div className="flex min-h-11 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className={large ? "text-heading-2" : "text-heading-3"}>Operator</h2>
+            <h2 className={large ? "text-heading-2" : "text-[15px] leading-5 font-semibold"}>Operator</h2>
             {stop.active && (
               <AdminStatusBadge tone="danger" large={large}>
                 Stopped
@@ -195,7 +195,7 @@ export function OperatorTab({
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>
-        <dl className={cn("flex flex-wrap gap-x-5 gap-y-1", large ? "text-body-lg" : "text-label")}>
+        <dl className={cn("flex flex-wrap gap-x-5 gap-y-1", large ? "text-body-lg" : "text-ui-sm")}>
           <Count label="Ready" value={counts.ready} />
           <Count label="Flying" value={counts.flying} />
           <Count label="Battery low" value={counts.low} tone={counts.low > 0 ? "text-warning" : undefined} />
@@ -208,7 +208,7 @@ export function OperatorTab({
         {stop.active ? (
           <EmergencyStopBar landing={stop.landing} total={swarm.length} onResume={stop.resume} large={large} className="flex-1" />
         ) : (
-          <p className={cn("min-w-0 flex-1 text-ink-muted", large ? "text-body-lg" : "text-body")}>
+          <p className={cn("min-w-0 flex-1 text-ink-muted", large ? "text-body-lg" : "text-ui")}>
             One tap lands every drone, the virtual ones and the real one.{listen && " Or press Space."}
           </p>
         )}
@@ -217,7 +217,7 @@ export function OperatorTab({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* Narrow: real drone, logs, virtual drones. Wide: the drones on the left, the logs next to them. */}
-        <div className="grid gap-6 p-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] @4xl:grid-rows-[auto_1fr] @4xl:p-6">
+        <div className="grid gap-5 p-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] @4xl:grid-rows-[auto_1fr] @4xl:p-5">
           {real.length > 0 && (
             <Group
               title={real.length === 1 ? "Real drone" : `Real drones · ${real.length}`}
@@ -248,9 +248,9 @@ export function OperatorTab({
               </AdminStatusBadge>
             }
           >
-            <div className="max-h-96 overflow-y-auto rounded-md border border-line bg-surface-raised px-4 py-2 @4xl:max-h-none">
+            <div className="max-h-96 overflow-y-auto rounded-md border border-line bg-surface-raised px-3 py-1 @4xl:max-h-none">
               {logsStatus === "offline" && (
-                <p className={cn("border-b border-line py-2 text-ink-muted", large ? "text-body" : "text-code")}>
+                <p className={cn("border-b border-line-subtle py-2 text-ink-muted", large ? "text-body" : "text-ui-sm")}>
                   No connection to the database: only the events of this screen show up.
                 </p>
               )}
@@ -260,7 +260,7 @@ export function OperatorTab({
 
           <Group title={`Virtual drones · ${virtual.length}`} large={large} className="@4xl:col-start-1">
             {virtual.length === 0 ? (
-              <p className="text-ink-muted">This swarm has no virtual drones.</p>
+              <p className="text-ui text-ink-muted">This swarm has no virtual drones.</p>
             ) : (
               <ul className={grid}>
                 {virtual.map((tile) => (
@@ -299,7 +299,7 @@ function Group({
 }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-3", className)}>
-      <div className="flex min-h-7 items-center justify-between gap-2">
+      <div className="flex min-h-6 items-center justify-between gap-2">
         <h3 className={cn("text-ink-muted uppercase", large ? "text-label" : "text-caption")}>{title}</h3>
         {aside}
       </div>

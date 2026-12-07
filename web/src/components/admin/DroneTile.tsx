@@ -50,9 +50,9 @@ export const DroneTile = memo(function DroneTile({ drone, large = false }: { dro
   const lowBattery = !offline && drone.battery < LOW_BATTERY;
   const state = droneState(drone);
 
-  const captionSize = cn("uppercase", large ? "text-label" : "text-caption");
+  const captionSize = large ? "text-label uppercase" : "text-ui-sm";
   const caption = cn("text-ink-muted", captionSize);
-  const number = cn("font-mono font-semibold tabular-nums", large ? "text-heading-3" : "text-[18px] leading-6");
+  const number = cn("font-mono font-medium tabular-nums", large ? "text-heading-3" : "text-[15px] leading-5");
 
   let detail: string;
   if (real) detail = drone.address ?? "No radio address";
@@ -62,20 +62,21 @@ export const DroneTile = memo(function DroneTile({ drone, large = false }: { dro
   return (
     <li
       className={cn(
-        "grid min-w-0 content-start gap-3 rounded-md border bg-surface-raised",
-        large ? "p-5" : "p-4",
+        "grid min-w-0 content-start rounded-md border bg-surface-raised",
+        large ? "gap-3 p-5" : "gap-2 p-3",
         crashed ? "border-danger" : "border-line",
       )}
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <span className={cn("min-w-0 truncate font-semibold", large ? "text-body-lg" : "text-label")}>{drone.name}</span>
+        <span className={cn("min-w-0 truncate font-medium", large ? "text-body-lg" : "text-ui")}>{drone.name}</span>
         <AdminStatusBadge tone={state.tone} large={large}>
           {state.label}
         </AdminStatusBadge>
       </div>
 
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        <span className={cn(captionSize, real ? "text-brand-ink" : "text-accent-ink")}>
+      <div className={cn("flex items-center justify-between gap-2", large ? "min-h-9" : "min-h-6")}>
+        <span className={cn("flex items-center gap-1.5 text-ink-muted", large ? "text-label" : "text-ui-sm")}>
+          <span aria-hidden className={cn("size-1.5 rounded-pill", real ? "bg-brand" : "bg-accent")} />
           {real ? "Real · dry run" : "Virtual"}
         </span>
         {real && drone.status !== "disconnected" && (
@@ -85,11 +86,11 @@ export const DroneTile = memo(function DroneTile({ drone, large = false }: { dro
         )}
       </div>
 
-      <span className={cn("font-mono text-ink-muted", real ? "truncate" : "text-pretty", large ? "text-body" : "text-code")}>
+      <span className={cn("font-mono text-ink-muted", real ? "truncate" : "text-pretty", large ? "text-body" : "text-mono-sm")}>
         {detail}
       </span>
 
-      <dl className="grid grid-cols-2 gap-2">
+      <dl className="grid grid-cols-2 gap-2 border-t border-line-subtle pt-2">
         <div className="grid gap-0.5">
           <dt className={caption}>Battery</dt>
           <dd className={cn(number, lowBattery && "text-warning")}>

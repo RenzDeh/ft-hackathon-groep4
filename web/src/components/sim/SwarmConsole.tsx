@@ -91,34 +91,42 @@ export function SwarmConsole({
 
   // Space = emergency stop, from anywhere on the screen. While the operator tab is open, its own stop listens.
   const stop = useEmergencyStop({ swarmId: link.swarmId, swarm: link.swarm, onEmergencyStop: stopped, onLog: log, hotkey: !open });
-  const text = host ? "text-body-lg" : "text-label";
+  const size = host ? "lg" : "sm";
 
   const actions = (
     <>
+      {toolbarActions}
+      <AdminButton
+        variant={open ? "secondary" : "ghost"}
+        size={size}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen(!open)}
+      >
+        Operator
+      </AdminButton>
       {stop.active ? (
-        <div role="status" className="flex shrink-0 items-center justify-end gap-2 max-@xl:basis-full">
+        <div role="status" className="flex shrink-0 items-center justify-end gap-2">
           <AdminStatusBadge tone="danger" large={host}>
-            {stop.landing > 0 ? `Emergency stop · ${stop.landing} landing` : "Emergency stop · all landed"}
+            {stop.landing > 0 ? `Stopped · ${stop.landing} landing` : "Stopped · all landed"}
           </AdminStatusBadge>
-          <AdminButton onClick={stop.resume} className={cn("shrink-0", host && "text-body-lg")}>
+          <AdminButton size={size} onClick={stop.resume}>
             Resume
           </AdminButton>
         </div>
       ) : (
-        <p className={cn("hidden shrink-0 pr-2 text-ink-muted @3xl:block", text)}>
-          <kbd className="rounded-xs border border-line-strong px-1.5 font-mono text-code text-ink">Space</kbd> emergency stop
-        </p>
+        // Always in view, never in a menu: one click lands every drone. Space does the same.
+        <AdminButton
+          variant="stop"
+          size={size}
+          onClick={stop.stop}
+          aria-keyshortcuts="Space"
+          aria-label="Emergency stop: land all drones (Space)"
+        >
+          Emergency stop
+          <kbd className="hidden rounded-xs border border-on-danger/40 px-1 font-mono text-mono-sm font-normal sm:inline">Space</kbd>
+        </AdminButton>
       )}
-      {toolbarActions}
-      <AdminButton
-        variant={open ? "secondary" : "ghost"}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen(!open)}
-        className={cn("shrink-0", host && "text-body-lg")}
-      >
-        Operator
-      </AdminButton>
     </>
   );
 
@@ -139,8 +147,7 @@ export function SwarmConsole({
         id={panelId}
         hidden={!open}
         className={cn(
-          "absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:border-l",
-          host ? "sm:w-[40rem]" : "sm:w-[32rem]",
+          "absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:border-l",          host ? "sm:w-160" : "sm:w-lg",
         )}
       >
         <OperatorTab
@@ -155,7 +162,7 @@ export function SwarmConsole({
           variant={variant}
           hotkey={open}
           actions={
-            <AdminButton ref={close} variant="ghost" onClick={() => setOpen(false)} className={cn(host && "text-body-lg")}>
+            <AdminButton ref={close} variant="ghost" size={size} onClick={() => setOpen(false)}>
               Close
             </AdminButton>
           }

@@ -1,8 +1,11 @@
-/** Admin dashboard: swarms bouwen en logs van de drones bekijken. */
-export default function AdminPage() {
-  return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <h1 className="text-2xl font-bold">Admin</h1>
-    </main>
-  );
+import type { Metadata } from "next";
+import { Overview } from "./Overview";
+
+export const metadata: Metadata = { title: "Overview" };
+
+/** Behind the PIN session, see layout.tsx. */
+export const instant = false;
+
+export default function AdminOverviewPage() {
+  return <Overview />;
 }

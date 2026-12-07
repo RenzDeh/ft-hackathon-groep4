@@ -116,8 +116,8 @@ export function useEmergencyStop({ swarmId, swarm, onEmergencyStop, onLog, hotke
 }
 
 /**
- * The big round stop button of the first design system: one tap, no
- * confirmation. Always visible, at a fixed spot, never in a menu.
+ * The big stop button: one tap, no confirmation. Always visible, at a fixed
+ * spot, never in a menu. Solid red with the action in words and the shortcut.
  */
 export function EmergencyStopButton({
   onStop,
@@ -136,18 +136,20 @@ export function EmergencyStopButton({
       aria-label="Emergency stop: land all drones"
       aria-keyshortcuts={hotkey ? "Space" : undefined}
       className={cn(
-        "flex size-32 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-pill text-center sm:size-40",
-        "border-6 border-danger-soft bg-danger text-on-danger ring-2 ring-danger",
-        "transition-transform duration-120 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100",
-        "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        "flex min-h-16 shrink-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md px-5 py-3 text-left",
+        "bg-danger text-on-danger ring-1 ring-danger ring-offset-2 ring-offset-surface",
+        "transition-[background-color] duration-150 ease-standard hover:bg-danger/90 motion-reduce:transition-none",
+        "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus",
         className,
       )}
     >
-      <span className="font-(family-name:--font-bricolage) text-heading-3 font-extrabold sm:text-[26px] sm:leading-[26px]">
-        STOP
+      <span className="text-[17px] leading-6 font-bold tracking-tight uppercase">Emergency stop</span>
+      <span className="flex items-center gap-2 text-ui-sm font-medium">
+        Land all drones
+        {hotkey && (
+          <kbd className="rounded-xs border border-on-danger/40 px-1.5 font-mono text-mono-sm">Space</kbd>
+        )}
       </span>
-      <span className="px-3 text-[13px] leading-4 font-semibold">Land all drones</span>
-      {hotkey && <span className="hidden font-mono text-caption sm:block">Space</span>}
     </button>
   );
 }
@@ -175,15 +177,15 @@ export function EmergencyStopBar({
     <div
       role="status"
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-danger bg-danger-soft px-4 py-3 text-ink",
-        large ? "text-body-lg" : "text-label",
+        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-danger/60 bg-danger-soft px-4 py-3 text-ink",
+        large ? "text-body-lg" : "text-ui",
         className,
       )}
     >
       <p className="min-w-0 flex-1 basis-56">
         <strong className="text-danger">Emergency stop active.</strong> {what} New commands are blocked.
       </p>
-      <AdminButton onClick={onResume} className={cn("shrink-0", large && "text-body-lg")}>
+      <AdminButton onClick={onResume} size={large ? "lg" : "md"}>
         Resume
       </AdminButton>
     </div>
