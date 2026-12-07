@@ -50,6 +50,13 @@ export async function isAdmin(): Promise<boolean> {
   return verifySessionToken(store.get(ADMIN_COOKIE)?.value);
 }
 
+/** When the valid admin session of this request ends (ms), or null without one. */
+export async function adminSessionExpires(now: number = Date.now()): Promise<number | null> {
+  const store = await cookies();
+  const token = store.get(ADMIN_COOKIE)?.value;
+  return verifySessionToken(token, now) ? Number(token?.split(".")[0]) : null;
+}
+
 export function unauthorized() {
   return Response.json({ ok: false, message: "Enter the admin PIN first", errors: [] }, { status: 401 });
 }

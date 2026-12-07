@@ -55,7 +55,7 @@ export function PlayerGameOver({
         )}
         {winners.length > 0 && !won && (
           <p className="text-body text-ink-muted">
-            {winners.length > 1 ? "Winners" : "Winner"}: <b className="text-ink">{joinNames(winners.map((w) => w.name))}</b>
+            {winners.length > 1 ? "Winners" : "Winner"}: <b className="text-ink">{joinNames(winners.map((w) => w.name), 3)}</b>
           </p>
         )}
       </Panel>

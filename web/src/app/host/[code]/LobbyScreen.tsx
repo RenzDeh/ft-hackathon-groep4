@@ -15,6 +15,8 @@ import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 import type { GameMode, Player } from "@/lib/types";
 import { setupPath, type HostGame } from "../setupStorage";
 
+const DENSE_FROM = 10;
+
 const MODE_NAMES: Record<GameMode, string> = { skribbl: "Skribbl", repeat: "Repeat", live_follow: "Live follow" };
 
 /** localhost only works on this laptop: a QR code to it is useless for phones. */
@@ -44,12 +46,15 @@ export function LobbyScreen({
 }) {
   const missing = Math.max(0, MIN_PLAYERS - players.length);
   const full = players.length >= MAX_PLAYERS;
+  // Past this many the tiles turn into compact rows, so a full lobby still fits one projector screen.
+  const dense = players.length > DENSE_FROM;
+  const over = Math.max(0, players.length - MAX_PLAYERS);
   const url = origin ? joinUrl(code, origin) : joinPath(code);
   // The join form is on the home page; /play on its own does not exist.
   const shortUrl = origin ? new URL(origin).host : "this site";
 
   return (
-    <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-36 sm:px-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10 lg:py-10">
+    <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-[minmax(0,1fr)] gap-6 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-36 sm:px-10 lg:h-dvh lg:max-h-dvh lg:min-h-[640px] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-10 lg:py-10">
       <section aria-labelledby="join-title" className="flex flex-col gap-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -94,8 +99,8 @@ export function LobbyScreen({
         </Panel>
       </section>
 
-      <section aria-labelledby="players-title" className="flex flex-col gap-6">
-        <Panel className="flex flex-1 flex-col gap-5">
+      <section aria-labelledby="players-title" className="flex min-h-0 flex-col gap-6">
+        <Panel className="flex min-h-0 flex-1 flex-col gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 id="players-title" className="font-display text-heading-2">
               Players
@@ -108,22 +113,48 @@ export function LobbyScreen({
             </span>
           </div>
 
-          {/* 18 players and the empty tile fit on one projector screen: 5 columns, smaller avatars on big screens. */}
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-live="polite">
+          {over > 0 && (
+            <p role="status" className="rounded-md border-3 border-ink bg-warning px-3 py-2 text-label text-ink">
+              The game is full: only the first {MAX_PLAYERS} players play, {over} more {over === 1 ? "waits" : "wait"} for
+              the next game.
+            </p>
+          )}
+
+          {/* Few players: big tiles. Many: compact rows. The list scrolls inside the panel, so Start stays on screen. */}
+          <ul
+            className={cn(
+              "-mx-2 grid min-h-0 content-start overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-1",
+              dense ? "grid-cols-2 gap-2 sm:grid-cols-3" : "grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5",
+            )}
+            aria-live="polite"
+          >
             {players.map((player, i) => (
               <li
                 key={player.id}
                 className={cn(
-                  "flex animate-pop-in flex-col items-center gap-2 rounded-lg border-3 border-ink bg-paper-sunken p-3 text-center shadow-chunky-sm xl:gap-1 xl:p-2",
-                  i % 2 === 0 ? "-rotate-1" : "rotate-1",
+                  "flex min-w-0 animate-pop-in rounded-lg border-3 border-ink bg-paper-sunken shadow-chunky-sm",
+                  dense ? "items-center gap-2 px-2 py-1.5" : "flex-col items-center gap-2 p-3 text-center xl:gap-1 xl:p-2",
+                  !dense && (i % 2 === 0 ? "-rotate-1" : "rotate-1"),
+                  i >= MAX_PLAYERS && "border-dashed opacity-70",
                 )}
               >
-                <Avatar name={player.name} className="size-16 text-[24px] xl:size-12 xl:text-[19px]" />
-                <span className="w-full truncate font-display text-heading-3">{player.name}</span>
+                <Avatar
+                  name={player.name}
+                  className={dense ? "size-9 text-[14px] xl:size-10 xl:text-[16px]" : "size-16 text-[24px] xl:size-12 xl:text-[19px]"}
+                />
+                <span className={cn("min-w-0 truncate", dense ? "flex-1 text-label xl:text-body-lg" : "w-full font-display text-heading-3")}>
+                  {player.name}
+                  {i >= MAX_PLAYERS && <span className="sr-only"> (waits for the next game)</span>}
+                </span>
               </li>
             ))}
             {!full && (
-              <li className="flex flex-col items-center justify-center gap-2 rounded-lg border-3 border-dashed border-ink-muted/50 p-3 text-center text-ink-muted">
+              <li
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-lg border-3 border-dashed border-ink-muted/50 text-center text-ink-muted",
+                  dense ? "px-2 py-1.5" : "flex-col p-3",
+                )}
+              >
                 <span className="flex gap-1.5" aria-hidden>
                   {[0, 1, 2].map((dot) => (
                     <span
@@ -196,16 +227,21 @@ function SettingChip({ children }: { children: ReactNode }) {
   );
 }
 
-export function MissingGame({ code }: { code: string }) {
+/** `taken`: the code is held by another browser (claim_game said no), so this screen can't host it. */
+export function MissingGame({ code, taken = false }: { code: string; taken?: boolean }) {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-10">
       <Panel className="flex flex-col gap-4">
         <StatusBadge tone="warning" className="w-fit">
           Not found
         </StatusBadge>
-        <h1 className="font-display text-heading-2">This screen doesn&apos;t know game {code}</h1>
+        <h1 className="font-display text-heading-2">
+          {taken ? `Game ${code} belongs to another host screen` : <>This screen doesn&apos;t know game {code}</>}
+        </h1>
         <p className="text-body text-ink-muted">
-          A lobby opens on the screen where the game was created. Host a new game here to get a fresh code.
+          {taken
+            ? "Only the browser that created this game can host it. Host a new game here to get a fresh code."
+            : "A lobby opens on the screen where the game was created. Host a new game here to get a fresh code."}
         </p>
         <Link href="/host" className={buttonClasses({ variant: "primary", size: "lg", block: true })}>
           Host a new game

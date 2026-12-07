@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { z } from "zod";
-import { supabase } from "@/lib/supabase";
+import { missingServiceKey, supabaseService } from "@/lib/supabaseServer";
 import type { Drone } from "@/lib/types";
 import { isAdmin, unauthorized } from "../../admin/auth";
 import { parseSwarmCsv, type CsvDrone } from "../csv";
@@ -41,7 +41,9 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   if (!csv.ok) return fail(422, "The CSV has errors", csv.errors);
 
   // The three checks at once; the errors still come in the same order (missing, name, addresses).
-  const db = supabase();
+  // Writes need the service_role key: the anon key may only read.
+  const db = supabaseService();
+  if (!db) return missingServiceKey();
   const [existing, sameName, taken] = await Promise.all([
     db.from("swarms").select("id, drones(id, name, type, uri)").eq("id", id).maybeSingle(),
     db.from("swarms").select("id").eq("name", input.data.name).neq("id", id).maybeSingle(),

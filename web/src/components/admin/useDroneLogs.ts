@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { ensureSession, supabase } from "@/lib/supabase";
 import { droneLogSchema, type DroneLog } from "@/lib/types";
 import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 
@@ -97,26 +98,33 @@ export function useDroneLogs(swarmId: string | null, options: DroneLogsOptions =
         setLogs((current) => mergeLimited(limit, current, parseLogs(data ?? [])));
       });
 
-    const channel = db
-      .channel(`drone_logs:${key}:${instance}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "drone_logs",
-          ...(scope !== "*" ? { filter: `swarm_id=eq.${scope}` } : {}),
-        },
-        ({ new: row }) => {
-          const [log] = parseLogs([row]);
-          if (log && wanted(log)) setLogs((current) => mergeLimited(limit, [log], current));
-        },
-      )
-      .subscribe((status) => {
+    // A private channel (supabase/migrations/0004_lockdown.sql), so it joins with the signed-in user's token.
+    let channel: RealtimeChannel | null = null;
+    ensureSession()
+      .then(() => {
         if (!active) return;
-        if (status === "SUBSCRIBED") setSubscribed({ key, ok: true });
-        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setSubscribed({ key, ok: false });
-      });
+        channel = db
+          .channel(`drone_logs:${key}:${instance}`, { config: { private: true } })
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "drone_logs",
+              ...(scope !== "*" ? { filter: `swarm_id=eq.${scope}` } : {}),
+            },
+            ({ new: row }) => {
+              const [log] = parseLogs([row]);
+              if (log && wanted(log)) setLogs((current) => mergeLimited(limit, [log], current));
+            },
+          )
+          .subscribe((status) => {
+            if (!active) return;
+            if (status === "SUBSCRIBED") setSubscribed({ key, ok: true });
+            else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setSubscribed({ key, ok: false });
+          });
+      })
+      .catch(() => active && setSubscribed({ key, ok: false }));
 
     return () => {
       active = false;
@@ -124,7 +132,7 @@ export function useDroneLogs(swarmId: string | null, options: DroneLogsOptions =
       setSubscribed(null);
       setError(null);
       setLoaded(null);
-      db.removeChannel(channel);
+      if (channel) db.removeChannel(channel);
     };
   }, [enabled, scope, levelsKey, limit, key, instance]);
 

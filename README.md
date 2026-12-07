@@ -72,13 +72,13 @@ Kleuren, typografie, spacing en componenten staan in [design-system/](design-sys
 
 ## Supabase
 
-Zie [supabase/README.md](supabase/README.md): opzetten, tabellen (swarms, drones, drone-logs, woorden), CSV-formaat en startdata.
+Zie [supabase/README.md](supabase/README.md): opzetten, tabellen (swarms, drones, drone-logs, woorden, games), CSV-formaat, startdata en beveiliging. Na `0004_lockdown.sql` moeten in het dashboard anonieme logins aan staan, anders verbindt geen enkel kanaal.
 
 ## Web
 
 ```bash
 cd web
-cp .env.example .env.local   # Supabase URL, anon key en ADMIN_PIN invullen
+cp .env.example .env.local   # Supabase URL, anon key, service_role key en ADMIN_PIN invullen
 npm install
 npm run dev
 ```
@@ -100,7 +100,7 @@ cd bridge
 python -m venv .venv
 .venv\Scripts\activate        # Windows
 pip install -r requirements.txt
-cp .env.example .env          # MODE=mock of real, SUPABASE_URL/KEY zoals in web/.env.local
+cp .env.example .env          # MODE=mock of real, SUPABASE_URL zoals in web/.env.local, SUPABASE_KEY = service_role key
 python main.py
 ```
 

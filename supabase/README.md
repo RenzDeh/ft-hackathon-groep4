@@ -20,6 +20,14 @@ Voer in de SQL editor van het Supabase-project uit, in deze volgorde:
 2. [`seed.sql`](seed.sql): zet een demo-swarm en de woordenlijst klaar (zie hieronder).
 3. [`migrations/0002_outdoor_swarm.sql`](migrations/0002_outdoor_swarm.sql): de Outdoor show swarm met 300 virtuele drones (alleen data, geen nieuwe tabellen). Opnieuw uitvoeren verandert niets.
 4. [`migrations/0003_sized_swarms.sql`](migrations/0003_sized_swarms.sql): drie swarms van verschillende grootte (Swarm 50, Swarm 100, Swarm 200), alleen virtuele drones (alleen data, geen nieuwe tabellen). Opnieuw uitvoeren verandert niets.
+5. [`migrations/0004_lockdown.sql`](migrations/0004_lockdown.sql): de anon key mag alleen nog lezen, Realtime-kanalen worden privé (zie [Beveiliging](#beveiliging)). Opnieuw uitvoeren verandert niets.
+
+Daarna in het dashboard:
+
+1. **Authentication > Sign In / Providers**: *Allow anonymous sign-ins* aan. Elke browser logt anoniem in.
+2. **Authentication > Rate Limits**: de limiet voor anonieme logins optrekken (standaard 30 per uur per IP; een klas op één wifi deelt één IP).
+3. `SUPABASE_SERVICE_ROLE_KEY` in `web/.env.local` en in Vercel zetten, en als `SUPABASE_KEY` in `bridge/.env`.
+4. Pas als de nieuwe versie van de web-app live staat: **Realtime > Settings**: *Allow public access* uit. Dan kan niemand nog op een publiek kanaal.
 
 ## Tabellen
 
@@ -146,4 +154,20 @@ Omdat de id vast is, kan je die in code, mocks en `bridge/.env` gebruiken zonder
 
 ## Beveiliging
 
-Hackathon-opzet: RLS staat aan, maar met een open policy, dus iedereen met de anon key mag lezen en schrijven. De pincode van `/admin` is de enige drempel. Niet zo laten in productie.
+Sinds [`0004_lockdown.sql`](migrations/0004_lockdown.sql):
+
+- **Tabellen**: iedereen mag `swarms`, `drones`, `words` en `drone_logs` lezen. Schrijven gaat via de API-routes van `/admin` (pincode) met de `service_role`-key, die alleen op de server staat. In `drone_logs` mogen ook de host van een game op die swarm en de admin schrijven; de bridge gebruikt de `service_role`-key.
+- **Inloggen**: elke browser logt anoniem in bij Supabase Auth (`ensureSession` in `web/src/lib/supabase.ts`). Het hostscherm claimt zijn gamecode (`claim_game`, tabel `games`), een gsm claimt zijn speler-id in die game (`join_game`, tabel `game_players`). De admin krijgt na de pincode `app_metadata.admin_until` (`PUT /api/admin/session`).
+- **Realtime**: alle kanalen zijn privé (`private: true`), met RLS op `realtime.messages` (`can_use_topic`):
+
+| Kanaal | Joinen (ontvangen) | Sturen |
+|---|---|---|
+| `game:{code}` | iedereen, als de game bestaat | iedereen, als de game bestaat |
+| `game:{code}:host` | alleen de host | iedereen in de game (gsm's sturen via REST zonder te joinen, dus ze zien elkaars gokken niet) |
+| `game:{code}:player:{id}` | de gsm die `{id}` claimde, en de host | idem |
+| `swarm:{id}` | iedereen (de publieke `/sim` kijkt mee) | admin, de host van een game op die swarm, de bridge |
+| `drone_logs:*` | iedereen | niemand |
+
+De admin mag op elk `game:`- en `swarm:`-kanaal joinen en sturen.
+
+Wat overblijft: wie de gamecode kent, kan op `game:{code}` sturen (ook berichten die op die van de host lijken). De code is de sleutel, zoals bij een quiz-app.

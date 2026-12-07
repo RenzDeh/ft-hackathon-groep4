@@ -12,6 +12,7 @@ import { useSimStage } from "@/components/sim/useSimStage";
 import { useSwarmDrones } from "@/components/sim/useSwarmDrones";
 import { useSwarmLink, type SwarmLink } from "@/components/sim/useSwarmLink";
 import {
+  liveGameStage,
   liveGameStatus,
   useLiveGame,
   useReportGames,
@@ -88,11 +89,8 @@ function Demo({
   // goes out on swarm:{swarmId}, where the host screen hears it and ends the round.
   const game = useLiveGame(live?.code ?? null);
   const round = live ? game.round : null;
-  // After a refresh no start_round came in yet: the host's Presence already says where the game is played.
-  const announced = live?.droneCount
-    ? { droneCount: live.droneCount, area: live.area, ceilingHeight: live.ceilingHeight }
-    : null;
-  const stage = useSimStage(rows, round ?? announced);
+  // The host's Presence (also after a refresh, before any start_round) and new settings show at once.
+  const stage = useSimStage(rows, liveGameStage(live, round));
   // A new copy of the rows makes a new swarm: that is Reset swarm. Only the game's drones and their reserves.
   const [generation, setGeneration] = useState(0);
   const drones = useMemo(

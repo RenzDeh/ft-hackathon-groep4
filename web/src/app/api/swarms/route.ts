@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
+import { missingServiceKey, supabaseService } from "@/lib/supabaseServer";
 import { droneSchema, swarmSchema } from "@/lib/types";
 import { isAdmin, unauthorized } from "../admin/auth";
 import { parseSwarmCsv } from "./csv";
@@ -35,7 +36,9 @@ export async function POST(request: Request) {
   if (!csv.ok) return fail(422, "The CSV has errors", csv.errors);
 
   // Both checks at once; the name error still comes first.
-  const db = supabase();
+  // Writes need the service_role key: the anon key may only read.
+  const db = supabaseService();
+  if (!db) return missingServiceKey();
   const [existingName, taken] = await Promise.all([
     db.from("swarms").select("id").eq("name", input.data.name).maybeSingle(),
     takenAddresses(db, input.data.csv, csv.drones),

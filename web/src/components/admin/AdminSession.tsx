@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
+import { ensureSession, refreshSession, SUPABASE_CONFIGURED } from "@/lib/supabase";
 import { AdminButton } from "./AdminButton";
 import { Field, TextInput } from "./AdminField";
 
@@ -11,7 +12,25 @@ import { Field, TextInput } from "./AdminField";
  * calls isAdmin() (app/api/admin/auth.ts) and renders the PIN screen instead
  * of the pages without a valid cookie. This file has the client side: the PIN
  * screen (POST /api/admin/session, then router.refresh()) and sign out (DELETE).
+ *
+ * Realtime and drone_logs check the browser's own (anonymous) Supabase user, not the cookie: once signed in,
+ * PUT /api/admin/session marks that user as admin and the admin renders after its token is refreshed, so
+ * every channel joins as admin (supabase/migrations/0004_lockdown.sql).
  */
+
+/** Headers with this browser's Supabase token, so the server knows which Supabase user to change. */
+async function supabaseAuthHeaders(): Promise<Record<string, string>> {
+  if (!SUPABASE_CONFIGURED) return {};
+  const session = await ensureSession();
+  return { Authorization: `Bearer ${session.access_token}` };
+}
+
+/** Makes this browser's Supabase user an admin for Realtime (PUT), then takes a token that says so. */
+async function elevateSupabaseUser(): Promise<void> {
+  const response = await fetch("/api/admin/session", { method: "PUT", headers: await supabaseAuthHeaders() });
+  if (!response.ok) throw new Error(`PUT /api/admin/session answered HTTP ${response.status}`);
+  await refreshSession();
+}
 
 type AdminSessionValue = {
   /** DELETE the session cookie; the server then shows the PIN screen again. */
@@ -31,15 +50,33 @@ export function useAdminSession(): AdminSessionValue {
 /** Wraps the signed-in admin (rendered by the layout only after isAdmin()). */
 export function AdminSession({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const [realtimeReady, setRealtimeReady] = useState(!SUPABASE_CONFIGURED);
+
+  useEffect(() => {
+    if (!SUPABASE_CONFIGURED) return;
+    let cancelled = false;
+    elevateSupabaseUser()
+      .catch((error) => {
+        // Still show the admin: reading works, only sending on channels and writing logs will be refused.
+        console.warn("Admin rights for Realtime failed (anonymous sign-ins on? SUPABASE_SERVICE_ROLE_KEY set?)", error);
+      })
+      .finally(() => !cancelled && setRealtimeReady(true));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const signOut = useCallback(async () => {
-    await fetch("/api/admin/session", { method: "DELETE" }).catch(() => null);
+    const headers = await supabaseAuthHeaders().catch((): Record<string, string> => ({}));
+    await fetch("/api/admin/session", { method: "DELETE", headers }).catch(() => null);
+    if (SUPABASE_CONFIGURED) await refreshSession().catch(() => null);
     router.refresh();
   }, [router]);
 
   const expire = useCallback(() => router.refresh(), [router]);
 
   const value = useMemo(() => ({ signOut, expire }), [signOut, expire]);
+  if (!realtimeReady) return <AdminSessionCheck />;
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

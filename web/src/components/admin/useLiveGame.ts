@@ -3,14 +3,23 @@
 import { useCallback, useEffect, useState } from "react";
 import { applyRoundMessage, type PhoneRound } from "@/app/play/[code]/round";
 import { useChannel } from "@/lib/realtime";
-import { channels, DEMO_SWARM_ID, type GameMessage, type PlayArea, type PresencePlayer, type Stroke } from "@/lib/types";
+import type { SimRound } from "@/components/sim/useSimStage";
+import {
+  channels,
+  DEMO_SWARM_ID,
+  type GameMessage,
+  type GameMode,
+  type PlayArea,
+  type PresencePlayer,
+  type Stroke,
+} from "@/lib/types";
 import { SUPABASE_CONFIGURED } from "./useDroneLogs";
 
 /**
  * Where a game is played and how many drones draw, as its host announces it in Presence on the swarm channel.
  * Known at once, also after a refresh of the sim; missing for a host screen that does not send it yet.
  */
-export type LiveGameStage = { area?: PlayArea; ceilingHeight?: number | null; droneCount?: number };
+export type LiveGameStage = { area?: PlayArea; ceilingHeight?: number | null; droneCount?: number; mode?: GameMode };
 
 /** A game a swarm channel announces: its code and stage. */
 export type AnnouncedGame = { code: string } & LiveGameStage;
@@ -68,6 +77,22 @@ export function useLiveGame(code: string | null): LiveGame {
   };
 }
 
+/**
+ * The stage the sim shows for a followed game. The host's Presence comes first: it changes the moment the host
+ * changes the settings (Change game mode, Change settings in the lobby), while the last start_round still has the
+ * old ones until the next round starts. A host screen without these Presence fields: the round's, as before.
+ */
+export function liveGameStage(live: LiveGameTarget | null, round: PhoneRound | null): SimRound | null {
+  if (!live) return null;
+  if (!live.droneCount) return round;
+  const announced: SimRound = { droneCount: live.droneCount };
+  if (live.area !== undefined) announced.area = live.area;
+  if (live.ceilingHeight !== undefined) announced.ceilingHeight = live.ceilingHeight;
+  if (live.mode !== undefined) announced.mode = live.mode;
+  if (!round) return announced;
+  return { area: round.area, ceilingHeight: round.ceilingHeight, mode: round.mode, ...announced };
+}
+
 /** The status of the followed game, in words (never color alone). */
 export function liveGameStatus(code: string, game: LiveGame): string {
   if (!SUPABASE_CONFIGURED) return "No Realtime (Supabase is not set up): the sim can't follow a game";
@@ -109,11 +134,12 @@ export function useReportGames(
   const announced = JSON.stringify(
     presence
       .filter((p) => p.role === "host" && p.id.startsWith(HOST_PREFIX))
-      .map(({ id, area, ceilingHeight, droneCount }): AnnouncedGame => ({
+      .map(({ id, area, ceilingHeight, droneCount, mode }): AnnouncedGame => ({
         code: id.slice(HOST_PREFIX.length),
         area,
         ceilingHeight,
         droneCount,
+        mode,
       }))
       .sort((a, b) => a.code.localeCompare(b.code)),
   );

@@ -21,8 +21,9 @@ export function ordinal(n: number): string {
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
-/** "Abdullah", "Abdullah & Lars", "Abdullah, Lars & Renz". */
-export function joinNames(names: string[]): string {
+/** "Abdullah", "Abdullah & Lars", "Abdullah, Lars & Renz"; past `max` names: "Abdullah, Lars, Renz & 4 more". */
+export function joinNames(names: string[], max = Infinity): string {
+  if (names.length > max) return `${names.slice(0, max).join(", ")} & ${names.length - max} more`;
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} & ${names.at(-1)}`;
 }
 
@@ -83,32 +84,36 @@ export function ScoreList({
   rows,
   meId,
   large = false,
+  columns = false,
   label,
 }: {
   rows: RankedPlayer[];
   meId?: string;
   large?: boolean;
+  /** Big screens: two columns, top to bottom, so a long list fits without scrolling. */
+  columns?: boolean;
   label: string;
 }) {
   if (rows.length === 0) return null;
   return (
-    <ol aria-label={label} className="flex flex-col gap-1.5">
+    <ol aria-label={label} className={cn("flex flex-col gap-1.5", columns && "lg:block lg:columns-2 lg:gap-3")}>
       {rows.map((row) => (
         <li
           key={row.id}
           className={cn(
             "flex items-center gap-3 rounded-md px-3 py-2 text-ink",
             row.id === meId ? "border-3 border-ink bg-yellow shadow-chunky-sm" : "bg-paper-sunken",
-            large && "lg:py-3",
+            large && (columns ? "lg:py-2" : "lg:py-3"),
+            columns && "lg:mb-1.5 lg:break-inside-avoid",
           )}
         >
           <span className={cn("w-10 shrink-0 text-center font-display tabular-nums", large && "lg:w-14 lg:text-heading-3")}>
             {ordinal(row.rank)}
           </span>
           <Avatar name={row.name} className={cn("size-8 shrink-0 text-[13px]", large && "lg:size-10 lg:text-[16px]")} />
-          <span className={cn("min-w-0 flex-1 truncate font-bold", large && "lg:text-body-lg")}>
-            {row.name}
-            {row.id === meId && <span className="text-ink-muted"> (you)</span>}
+          <span className={cn("flex min-w-0 flex-1 font-bold", large && "lg:text-body-lg")}>
+            <span className="truncate">{row.name}</span>
+            {row.id === meId && <span className="shrink-0 whitespace-pre text-ink-muted"> (you)</span>}
           </span>
           <span className={cn("font-display tabular-nums", large && "lg:text-heading-3")}>{row.score}</span>
         </li>

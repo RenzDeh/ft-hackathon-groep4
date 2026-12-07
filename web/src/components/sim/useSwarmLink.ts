@@ -62,6 +62,7 @@ export function useSwarmLink({
   swarm: givenSwarm,
   stage,
   watchOnly = false,
+  paused = false,
 }: {
   swarmId: string;
   /** The rows of the swarm, e.g. from useSwarmDrones. */
@@ -80,6 +81,8 @@ export function useSwarmLink({
    * this screen, so a viewer never adds commands for the bridge next to the host and the admin sim.
    */
   watchOnly?: boolean;
+  /** Don't join the channel yet, e.g. while the host screen claims its game (useHostAccess): it may only send after that. */
+  paused?: boolean;
 }): SwarmLink {
   const swarmRef = useRef<SwarmDrone[]>([]);
   const lastTelemetry = useRef(0);
@@ -114,7 +117,7 @@ export function useSwarmLink({
     send,
     connected,
     players: presence,
-  } = useChannel<SwarmMessage>(SUPABASE_CONFIGURED ? channels.swarm(swarmId) : null, receive, {
+  } = useChannel<SwarmMessage>(SUPABASE_CONFIGURED && !paused ? channels.swarm(swarmId) : null, receive, {
     parse: parseSwarmMessage,
   });
 
