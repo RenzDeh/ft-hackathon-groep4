@@ -27,6 +27,7 @@ LOW_BATTERY_V = 3.3  # about 20% for a Crazyflie, same as LOW_BATTERY in web/src
 RECONNECT_SECONDS = 3  # wait between two reconnect attempts
 CONNECT_TIMEOUT = 10  # cflib can hang when the drone is gone: give up after this and try again later
 MOCK_DROP_SECONDS = float(os.getenv("MOCK_DROP_SECONDS", "0"))  # mock: drop the connection every N s (0 = off)
+STATUS_SECONDS = 5  # how often the terminal shows status and battery
 
 
 def make_drones(rows: list[dict]) -> dict[str, Drone]:
@@ -66,6 +67,14 @@ def handle_message(drones: dict[str, Drone], msg: dict) -> tuple[Drone, str] | N
     return (drone, line) if line else None
 
 
+def status_line(drone: Drone, msg: dict) -> str:
+    battery = msg.get("battery", 0)
+    if not battery:
+        return f"{drone.name}: {msg['status']}, battery —"
+    percent = round(min(1, max(0, (battery - 3.0) / 1.2)) * 100)  # same conversion as RealDrone in drone.ts
+    return f"{drone.name}: {msg['status']}, battery {battery:.2f} V ({percent}%)"
+
+
 def is_emergency_stop(msg: dict) -> bool:
     return msg.get("type") == "emergency_stop" and msg.get("swarmId") == SWARM_ID
 
@@ -101,7 +110,9 @@ class EventTracker:
 
 
 async def main():
-    url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_KEY", "")
+    # Same names as bridge/.env.example, or copied straight from web/.env.local.
+    url = os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL", "")
+    key = os.getenv("SUPABASE_KEY") or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "")
     if not url.startswith("https://") or "<" in url or not key or "<" in key:
         print("SUPABASE_URL / SUPABASE_KEY missing in bridge/.env (same values as web/.env.local).")
         return
@@ -159,6 +170,7 @@ async def main():
         start_mock_drop_keys(drones, loop)
 
     tracker = EventTracker()
+    next_status = 0.0
     reconnecting: set[str] = set()
     next_try: dict[str, float] = {}
     next_drop = time.time() + MOCK_DROP_SECONDS
@@ -192,6 +204,10 @@ async def main():
                 if gone and drone.drone_id not in reconnecting and time.time() >= next_try.get(drone.drone_id, 0):
                     reconnecting.add(drone.drone_id)
                     loop.create_task(reconnect(drone))
+            if time.time() >= next_status:
+                next_status = time.time() + STATUS_SECONDS
+                for drone in drones.values():
+                    print(status_line(drone, telemetry_message(drone)), flush=True)
             await asyncio.sleep(TELEMETRY_SECONDS)
     finally:
         # Ctrl+C: close the drone link and leave a trace in the logs.

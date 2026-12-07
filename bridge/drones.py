@@ -6,6 +6,7 @@ Dry run: the real drone gets connected, but commands are only printed and logged
 import random
 import time
 from abc import ABC, abstractmethod
+from collections import deque
 
 
 class Drone(ABC):
@@ -99,6 +100,8 @@ class RealDrone(Drone):
         super().__init__(drone_id, name)
         self.uri = uri
         self.scf = None
+        self.readings: deque[float] = deque(maxlen=10)  # last 5 s of battery readings
+        self.last_data = 0.0  # when the drone last sent a reading
 
     def connect(self):
         import cflib.crtp
@@ -108,6 +111,9 @@ class RealDrone(Drone):
         cflib.crtp.init_drivers()
         self.scf = SyncCrazyflie(self.uri, cf=Crazyflie(rw_cache="./cache"))
         self.scf.open_link()
+        self.readings.clear()
+        self.battery = 0.0
+        self.last_data = time.time()  # give the first reading a moment to arrive
         self._start_logging()
         print(f"{self.name} connected ({self.uri})", flush=True)
 
@@ -122,7 +128,12 @@ class RealDrone(Drone):
             log.add_variable("radio.rssi", "uint8_t")
 
         def on_data(_, data, __):
-            self.battery = data["pm.vbat"]
+            self.last_data = time.time()
+            # On the USB cable the charger switches on and off, so the reading jumps (even to ~0 V).
+            # Ignore impossible values and show the highest of the last 5 s: the dips are the charger.
+            if data["pm.vbat"] >= 2.5:
+                self.readings.append(data["pm.vbat"])
+                self.battery = max(self.readings)
             if "radio.rssi" in data:
                 self.rssi = -float(data["radio.rssi"])  # firmware gives it without the minus sign
 
@@ -131,13 +142,22 @@ class RealDrone(Drone):
         log.start()
 
     def is_connected(self):
-        return bool(self.scf and self.scf.is_link_open())
+        # cflib does not always notice a dead link, so no reading for 3 s also counts as disconnected.
+        alive = time.time() - self.last_data < 3
+        return bool(self.scf and self.scf.is_link_open() and alive)
+
+    def telemetry(self):
+        if not self.is_connected():
+            self.battery = 0.0  # no stale value: the app and the terminal show no battery
+        return super().telemetry()
 
     def close(self):
         if self.scf:
+            was_open = self.scf.is_link_open()
             try:
                 self.scf.close_link()
             except Exception:  # noqa: BLE001 - the link may already be gone
                 pass
             self.scf = None
-            print(f"{self.name} disconnected", flush=True)
+            if was_open:
+                print(f"{self.name} disconnected", flush=True)

@@ -94,6 +94,8 @@ Elke 0,3 s stuurt de bridge `drone_telemetry` op hetzelfde kanaal: status, batte
 - **Auto-reconnect:** valt de verbinding weg (kabel los, drone uit), dan probeert de bridge elke 3 s opnieuw tot het lukt. In mock-modus test je dat met `d` + Enter in de terminal, of met `MOCK_DROP_SECONDS`
 - **Noodstop:** bij `emergency_stop` op het kanaal print de bridge `[DRY RUN] … EMERGENCY STOP`, logt `emergency_stop` (`error`) en negeert alle commando's tot een herstart
 - **Ctrl+C:** sluit de verbinding met de drone netjes af
+- **Terminal:** elke 5 s een statusregel, bv. `Drone 1: standby, battery 4.20 V (100%)`. Komt er 3 s geen meting van de drone, dan staat hij op `disconnected` (geen oude batterijwaarde)
+- **Via USB-kabel** (`DRONE_URI=usb://0`, Zadig-driver voor de Crazyflie): de lader doet de meting springen, daarom toont de bridge de hoogste waarde van de laatste 5 s
 
 - `MODE=mock` (standaard): nep-drone, geen hardware nodig
 - `MODE=real`: verbindt echt met de Crazyflie via `DRONE_URI` (of het adres uit de tabel `drones`)
