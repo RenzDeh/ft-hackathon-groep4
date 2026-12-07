@@ -119,6 +119,8 @@ export const startRoundSchema = z.object({
   wordOptions: z.array(z.string()).length(3).optional(),
   /** Drones in this game = how much ink the drawer has. */
   droneCount: z.number().int().min(1).max(100),
+  /** repeat: the drawer draws one path that the drones fly as a loop. */
+  mode: gameModeSchema,
 });
 
 export const wordChosenByDrawerSchema = z.object({
