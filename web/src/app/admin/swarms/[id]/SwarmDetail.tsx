@@ -76,9 +76,14 @@ export function SwarmDetail({ id }: { id: string }) {
       crumbs={CRUMBS}
       meta={swarms.source === "mock" && <AdminStatusBadge tone="warning">Mock data</AdminStatusBadge>}
       actions={
-        <Link href={`/admin/logs?swarm=${swarm.id}`} className={adminButtonClass({ size: "sm" })}>
-          View logs
-        </Link>
+        <>
+          <Link href={`/admin/logs?swarm=${swarm.id}`} className={adminButtonClass({ size: "sm" })}>
+            View logs
+          </Link>
+          <Link href={`/admin/swarms/${swarm.id}/edit`} className={adminButtonClass({ size: "sm", variant: "primary" })}>
+            Edit swarm
+          </Link>
+        </>
       }
     >
       <KpiGrid label="Swarm details">
