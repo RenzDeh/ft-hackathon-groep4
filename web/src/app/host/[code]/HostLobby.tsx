@@ -140,6 +140,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
         drawerId: game.drawerId,
         chooseEndsAt: game.chooseEndsAt,
         wordOptions: game.wordOptions,
+        droneCount: game.settings.droneCount,
       });
     }
     if (game.phase === "drawing" && game.word) {
@@ -151,6 +152,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     game.phase,
     game.round,
     game.settings.rounds,
+    game.settings.droneCount,
     game.drawerId,
     game.chooseEndsAt,
     game.wordOptions,

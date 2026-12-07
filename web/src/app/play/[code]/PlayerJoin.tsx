@@ -116,12 +116,21 @@ function PlayerGame({ code }: { code: string }) {
     [me, send],
   );
 
+  /** Undo, Clear and Done: the drawer's own phone applies them too (broadcasts don't come back to the sender). */
+  const sendDrawingEdit = useCallback(
+    (msg: GameMessage) => {
+      setRound((current) => applyRoundMessage(current, msg));
+      if (REALTIME_READY) send(msg);
+    },
+    [send],
+  );
+
   /** Demo mode only: watch a mock drawing as a guesser. */
   function demoWatch() {
     const drawer = mockPlayers[1];
     const now = Date.now();
     const messages: GameMessage[] = [
-      { type: "start_round", round: 1, totalRounds: mockSettings.rounds, drawerId: drawer.id, chooseEndsAt: now },
+      { type: "start_round", round: 1, totalRounds: mockSettings.rounds, drawerId: drawer.id, chooseEndsAt: now, droneCount: mockSettings.droneCount },
       { type: "word_chosen", drawerId: drawer.id, hint: wordHint("house"), drawEndsAt: now + mockSettings.drawTimeSeconds * 1000 },
       ...mockStrokes.map((stroke): GameMessage => ({
         type: "stroke",
@@ -147,6 +156,7 @@ function PlayerGame({ code }: { code: string }) {
         drawerId: me.id,
         chooseEndsAt,
         wordOptions: pickWordOptions(mockWords, []),
+        droneCount: mockSettings.droneCount,
       }),
     );
   }
@@ -180,6 +190,7 @@ function PlayerGame({ code }: { code: string }) {
         badge={<RoomBadge status={status} />}
         onPick={pick}
         onStroke={sendStroke}
+        onDrawingEdit={sendDrawingEdit}
       />
     );
   }

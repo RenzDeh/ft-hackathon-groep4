@@ -16,6 +16,9 @@ export type PhoneRound = {
   drawSeconds: number;
   endWord: string | null;
   strokes: Stroke[];
+  /** Drones in the game = the drawer's ink. */
+  droneCount: number;
+  drawingDone: boolean;
   scores: Score[];
   guessedIds: string[];
   /** Chat lines with player ids; the screen fills in the names. */
@@ -52,6 +55,8 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         drawSeconds: 0,
         endWord: null,
         strokes: [],
+        droneCount: msg.droneCount,
+        drawingDone: false,
         scores: round?.scores ?? [],
         guessedIds: [],
         feed: round?.feed ?? [],
@@ -71,12 +76,20 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       };
     }
     case "stroke": {
-      if (!round || round.phase !== "drawing" || msg.drawerId !== round.drawerId) return round;
+      if (!round || round.phase !== "drawing" || msg.drawerId !== round.drawerId || round.drawingDone) return round;
       const existing = round.strokes.some((s) => s.id === msg.strokeId);
       const strokes = existing
         ? round.strokes.map((s) => (s.id === msg.strokeId ? { ...s, points: [...s.points, ...msg.points] } : s))
         : [...round.strokes, { id: msg.strokeId, color: msg.color, points: msg.points }];
       return { ...round, strokes };
+    }
+    case "stroke_removed":
+    case "canvas_cleared":
+    case "drawing_done": {
+      if (!round || round.phase !== "drawing" || msg.drawerId !== round.drawerId || round.drawingDone) return round;
+      if (msg.type === "drawing_done") return { ...round, drawingDone: true };
+      if (msg.type === "canvas_cleared") return { ...round, strokes: [] };
+      return { ...round, strokes: round.strokes.filter((s) => s.id !== msg.strokeId) };
     }
     case "guess": {
       if (!round || !msg.verdict) return round;
