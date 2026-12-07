@@ -1,6 +1,6 @@
 import { DEMO_SWARM_ID, playerSchema, type GameSettings, type GameState, type Player } from "./types";
 
-export const GAME_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const GAME_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const GAME_CODE_LENGTH = 5;
 export const MAX_PLAYERS = 12;
 
@@ -15,12 +15,10 @@ export const defaultSettings: GameSettings = {
   chooseTimeSeconds: 15,
 };
 
-export function generateGameCode(random: () => number = Math.random): string {
-  let code = "";
-  for (let i = 0; i < GAME_CODE_LENGTH; i++) {
-    code += GAME_CODE_ALPHABET[Math.floor(random() * GAME_CODE_ALPHABET.length)];
-  }
-  return code;
+export function generateGameCode(length = GAME_CODE_LENGTH): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => GAME_CODE_ALPHABET[byte % GAME_CODE_ALPHABET.length]).join("");
 }
 
 export function normalizeGameCode(input: string): string {
