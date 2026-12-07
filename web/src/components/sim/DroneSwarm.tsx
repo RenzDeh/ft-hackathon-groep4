@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SwarmDrone } from "@/lib/drone";
 import type { Vec3 } from "@/lib/types";
 import type { FlightController } from "./flight";
-import { toScene } from "./room";
+import type { SimScene } from "./room";
 import type { SimColors } from "./sim-colors";
 
 /** Drawn larger than a real Crazyflie (about 9 cm) so it reads on a projector. */
@@ -60,6 +60,8 @@ export type SwarmCounts = { flying: number; crashed: number; landed: number };
 
 type DroneSwarmProps = {
   swarm: SwarmDrone[];
+  /** The stage: room to scene coordinates, and how big a drone is drawn. */
+  scene: SimScene;
   controller: FlightController;
   colors: SimColors;
   /** No flying: a drone is shown at its target right away, a crashed one on the floor. */
@@ -76,10 +78,11 @@ type DroneSwarmProps = {
  * The swarm in two InstancedMeshes: the dark frames and the glowing LEDs on
  * top, two draw calls for the whole swarm. Every frame the flight plan gives
  * out its commands, the drones move, and matrices and LED colors go straight
- * into the GPU buffers: no React state per frame, so 50 drones stay smooth.
+ * into the GPU buffers: no React state per frame, so hundreds of drones stay smooth.
  */
 export function DroneSwarm({
   swarm,
+  scene,
   controller,
   colors,
   reducedMotion,
@@ -120,6 +123,7 @@ export function DroneSwarm({
     const ledMesh = leds.current;
     if (!frameMesh || !ledMesh) return;
     const dt = Math.min(delta, MAX_FRAME_SEC);
+    const { toScene, droneScale: scale } = scene;
 
     controller.update(performance.now());
     let flying = 0;
@@ -144,18 +148,19 @@ export function DroneSwarm({
       }
 
       const [x, y, z] = toScene(position);
-      dummy.position.set(x, y + HOVER_HEIGHT, z);
+      dummy.position.set(x, y + HOVER_HEIGHT * scale, z);
       dummy.rotation.set(0, 0, tilt);
+      dummy.scale.setScalar(scale);
       dummy.updateMatrix();
       frameMesh.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.y += 0.03;
+      dummy.position.y += 0.03 * scale;
       dummy.updateMatrix();
       ledMesh.setMatrixAt(i, dummy.matrix);
       ledMesh.setColorAt(i, palette(ledColor(drone, colors)));
 
       const slot = labelSlot.get(i);
-      if (slot !== undefined) labelAnchorsRef.current[slot]?.set(x, y + LABEL_HEIGHT, z);
+      if (slot !== undefined) labelAnchorsRef.current[slot]?.set(x, y + LABEL_HEIGHT * scale, z);
     });
 
     frameMesh.instanceMatrix.needsUpdate = true;

@@ -2,7 +2,7 @@
 
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
-import { mockDrones, mockSwarm } from "@/lib/mocks";
+import { mockSwarms } from "@/lib/mocks";
 import { droneTypeSchema, swarmSchema } from "@/lib/types";
 import { SUPABASE_CONFIGURED } from "./useDroneLogs";
 
@@ -38,9 +38,10 @@ type SwarmsState =
 
 type SwarmsValue = SwarmsState & { reload: () => void };
 
-const MOCK_SWARMS: AdminSwarm[] = [
-  { ...mockSwarm, drones: mockDrones.map(({ id, name, type, uri }) => ({ id, name, type, uri })) },
-];
+const MOCK_SWARMS: AdminSwarm[] = mockSwarms.map(({ swarm, drones }) => ({
+  ...swarm,
+  drones: drones.map(({ id, name, type, uri }) => ({ id, name, type, uri })),
+}));
 
 const SwarmsContext = createContext<SwarmsValue | null>(null);
 

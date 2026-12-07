@@ -12,6 +12,7 @@ import {
   type SwarmDrone,
 } from "@/lib/drone";
 import { useChannel } from "@/lib/realtime";
+import type { Stage } from "@/lib/swarm";
 import { channels, parseSwarmMessage, type Drone, type PresencePlayer, type SwarmMessage } from "@/lib/types";
 import { applyCommand } from "./flight";
 
@@ -59,6 +60,7 @@ export function useSwarmLink({
   drones,
   onLog,
   swarm: givenSwarm,
+  stage,
 }: {
   swarmId: string;
   /** The rows of the swarm, e.g. from useSwarmDrones. */
@@ -70,6 +72,8 @@ export function useSwarmLink({
    * Its real drone then gets telemetry from the bridge, but its commands stay on this screen.
    */
   swarm?: SwarmDrone[];
+  /** Where the drones fly (stageFor in lib/swarm.ts): their standby spots and speed. Default: the classroom. */
+  stage?: Stage;
 }): SwarmLink {
   const swarmRef = useRef<SwarmDrone[]>([]);
   const lastTelemetry = useRef(0);
@@ -113,9 +117,9 @@ export function useSwarmLink({
     // A low battery: log it, and a drone that lands on an empty battery hands its point to a reserve.
     const list: SwarmDrone[] = [];
     const onEvent = (event: DroneEvent) => handleDroneEvent(list, event, { swarmId, log: onLog });
-    list.push(...createSwarm(drones, { send, onEvent }));
+    list.push(...createSwarm(drones, { send, onEvent, stage }));
     return list;
-  }, [givenSwarm, drones, send, swarmId, onLog]);
+  }, [givenSwarm, drones, send, swarmId, onLog, stage]);
   const swarm = givenSwarm ?? ownSwarm ?? NO_DRONES;
   useEffect(() => {
     swarmRef.current = swarm;

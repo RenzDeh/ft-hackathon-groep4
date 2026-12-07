@@ -116,8 +116,11 @@ export function SimToolbar({
 type SimSettingsPanelProps = {
   id: string;
   host: boolean;
+  /** Indoor or Outdoor, in words. */
+  areaLabel: string;
   roomSize: string;
   geofenceSize: string;
+  boardSize: string;
   layers: SimLayers;
   onLayerChange: (layer: SimLayer, visible: boolean) => void;
 };
@@ -127,7 +130,16 @@ type SimSettingsPanelProps = {
  * of it on a narrow screen), so the view keeps its size. Switches to show or
  * hide parts of the room, grouped by what they are, and the sizes.
  */
-export function SimSettingsPanel({ id, host, roomSize, geofenceSize, layers, onLayerChange }: SimSettingsPanelProps) {
+export function SimSettingsPanel({
+  id,
+  host,
+  areaLabel,
+  roomSize,
+  geofenceSize,
+  boardSize,
+  layers,
+  onLayerChange,
+}: SimSettingsPanelProps) {
   const text = host ? "text-body-lg" : "text-ui";
   const layerSwitch = (layer: SimLayer, sample?: ReactNode) => (
     <LayerSwitch
@@ -167,10 +179,14 @@ export function SimSettingsPanel({ id, host, roomSize, geofenceSize, layers, onL
             host ? "text-body-lg" : "text-mono-sm",
           )}
         >
-          <dt className="text-ink-muted">Room</dt>
+          <dt className="text-ink-muted">Area</dt>
+          <dd>{areaLabel}</dd>
+          <dt className="text-ink-muted">{areaLabel === "Outdoor" ? "Field" : "Room"}</dt>
           <dd>{roomSize}</dd>
           <dt className="text-ink-muted">Geofence</dt>
           <dd>{geofenceSize}</dd>
+          <dt className="text-ink-muted">Board</dt>
+          <dd>{boardSize}</dd>
         </dl>
       </MenuSection>
     </section>

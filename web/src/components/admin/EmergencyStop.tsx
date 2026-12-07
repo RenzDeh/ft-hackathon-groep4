@@ -9,7 +9,6 @@ import {
   type DroneLogInput,
   type SwarmDrone,
 } from "@/lib/drone";
-import { standbyPositions } from "@/lib/swarm";
 import type { EmergencyStopMessage } from "@/lib/types";
 import { AdminButton } from "./AdminButton";
 import { SUPABASE_CONFIGURED } from "./useDroneLogs";
@@ -81,11 +80,10 @@ export function useEmergencyStop({ swarmId, swarm, onEmergencyStop, onLog, hotke
 
   const resume = useCallback(() => {
     resetEmergency(swarm);
-    // Landed in the room: fly back to the standby spot (the same spots as createSwarm), so they can fly the next drawing.
-    const homes = standbyPositions(swarm.length);
-    swarm.forEach((drone, i) => {
-      if (drone.type === "virtual" && drone.status === "landed") drone.goTo(homes[i]);
-    });
+    // Landed in the room: fly back to the standby spot (set by createSwarm), so they can fly the next drawing.
+    for (const drone of swarm) {
+      if (drone.type === "virtual" && drone.status === "landed") drone.goTo(drone.home);
+    }
     log?.({
       swarm_id: swarmId,
       drone_id: null,

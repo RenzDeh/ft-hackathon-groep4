@@ -81,6 +81,8 @@ function catchUpMessages(game: GameState, view: PhoneRound | null, playerId: str
       chooseEndsAt: game.chooseEndsAt ?? Date.now(),
       droneCount: game.settings.droneCount,
       mode: game.settings.mode,
+      area: game.settings.area,
+      ceilingHeight: game.settings.ceilingHeight,
       ...(drawer && game.phase === "choosing_word" ? { wordOptions: game.wordOptions } : {}),
     },
   ];
@@ -350,6 +352,8 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
         wordOptions: game.wordOptions,
         droneCount: game.settings.droneCount,
         mode: game.settings.mode,
+        area: game.settings.area,
+        ceilingHeight: game.settings.ceilingHeight,
       });
     }
     if (game.phase === "drawing" && game.word) {
@@ -362,6 +366,8 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     game.settings.rounds,
     game.settings.droneCount,
     game.settings.mode,
+    game.settings.area,
+    game.settings.ceilingHeight,
     game.drawerId,
     game.chooseEndsAt,
     game.wordOptions,

@@ -15,6 +15,7 @@ import {
 import { browser } from "react-dom";
 import { Vector3 } from "three";
 import { createSwarm, type DroneLogInput, type SwarmDrone } from "@/lib/drone";
+import { DEFAULT_STAGE, type Stage } from "@/lib/swarm";
 import type { Drone, Stroke } from "@/lib/types";
 import { adminFonts } from "@/components/admin/fonts";
 import { cn } from "@/components/ui/cn";
@@ -24,7 +25,7 @@ import { type SimLayers } from "./layers";
 import { useStoredLayers } from "./useStoredLayers";
 import { ProjectedLabels } from "./ProjectedLabels";
 import { RoomCamera } from "./RoomCamera";
-import { boxSize, CAMERA_START_SCENE, GEOFENCE, ROOM } from "./room";
+import { boxSize, sceneOf, type SimScene } from "./room";
 import { ledPalette, readSimColors } from "./sim-colors";
 import { SimToolbar, SimSettingsPanel } from "./SimMenu";
 import { SimRoom } from "./SimRoom";
@@ -34,9 +35,24 @@ const metres = ([x, y, z]: readonly number[]) => {
   const m = (n: number) => Math.round(n * 10) / 10;
   return `${m(x)} × ${m(z)} m, ${m(y)} m high`;
 };
-const ROOM_SIZE = metres([ROOM.width, ROOM.height, ROOM.depth]);
-const GEOFENCE_SIZE = metres(boxSize(GEOFENCE.min, GEOFENCE.max));
-const SIZES = `Room ${ROOM_SIZE} · geofence ${GEOFENCE_SIZE}`;
+/** The sizes of a stage in words, for the settings panel and the screen reader. */
+function stageSizes(stage: Stage) {
+  const { room, geofence, board } = stage;
+  const outdoor = stage.area === "outdoor";
+  const m = (n: number) => Math.round(n * 10) / 10;
+  const areaLabel = outdoor ? "Outdoor" : "Indoor";
+  // Outdoors there is no ceiling: only the ground the sim shows.
+  const roomSize = outdoor ? `${m(room.width)} × ${m(room.depth)} m` : metres([room.width, room.height, room.depth]);
+  const geofenceSize = metres(boxSize(geofence.min, geofence.max));
+  const boardSize = `${m(board.size)} × ${m(board.size)} m, ${stage.droneCount} drones`;
+  return {
+    areaLabel,
+    roomSize,
+    geofenceSize,
+    boardSize,
+    summary: `${areaLabel}, ${outdoor ? "field" : "room"} ${roomSize} · geofence ${geofenceSize} · board ${boardSize}`,
+  };
+}
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 function subscribeReducedMotion(onChange: () => void) {
@@ -66,6 +82,13 @@ export type SwarmSimProps = {
    * standby one by one in the colour of their line. Empty (at `round_end`): everyone flies back to standby.
    */
   strokes?: Stroke[];
+  /**
+   * Where the drones fly (`stageFor` in lib/swarm.ts): indoor with the host's ceiling, or outdoor, and the board
+   * for the game's drone count. Make the swarm with the same stage (`createSwarm(rows, { stage })`). Default: the classroom.
+   */
+  stage?: Stage;
+  /** Changes on every new turn: drones still flying home are on their standby spot at once. */
+  turn?: string;
   /** A takeover or a point without a reserve, as a drone_logs row: pass `writeDroneLog` from `lib/drone.ts` for the operator tab. */
   onLog?: (entry: DroneLogInput) => void;
   /** `host` sizes the toolbar and settings for a projector, `admin` for a work screen. */
@@ -93,6 +116,8 @@ export function SwarmSim({
   drones,
   swarm: givenSwarm,
   strokes,
+  stage = DEFAULT_STAGE,
+  turn,
   onLog,
   variant = "admin",
   skin = "dark",
@@ -101,8 +126,10 @@ export function SwarmSim({
   toolbarActions,
   className = "",
 }: SwarmSimProps) {
-  const ownSwarm = useMemo(() => (givenSwarm ? null : createSwarm(drones)), [givenSwarm, drones]);
+  const ownSwarm = useMemo(() => (givenSwarm ? null : createSwarm(drones, { stage })), [givenSwarm, drones, stage]);
   const swarm = givenSwarm ?? ownSwarm ?? [];
+  const scene = useMemo(() => sceneOf(stage, swarm.length), [stage, swarm.length]);
+  const sizes = useMemo(() => stageSizes(stage), [stage]);
 
   const realCount = drones.filter((d) => d.type === "real").length;
   const virtualCount = drones.length - realCount;
@@ -113,7 +140,7 @@ export function SwarmSim({
       ? `${counts.flying} of ${drones.length} drones flying`
       : `${parked} drones on standby${counts.landed > 0 ? `, ${counts.landed} landed in the room` : ""}`;
   const crashed = counts.crashed > 0 ? `, ${counts.crashed} crashed` : "";
-  const summary = `${state}${crashed}: ${virtualCount} virtual, ${realCount} real. ${SIZES}`;
+  const summary = `${state}${crashed}: ${virtualCount} virtual, ${realCount} real. ${sizes.summary}`;
   // Kept in localStorage per variant, so the View settings survive a reload.
   const [layers, setLayer] = useStoredLayers(variant);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -152,6 +179,8 @@ export function SwarmSim({
               swarm={swarm}
               swarmId={drones[0]?.swarm_id ?? ""}
               strokes={strokes}
+              scene={scene}
+              turn={turn}
               onLog={onLog}
               onCounts={setCounts}
               interactive={interactive}
@@ -165,8 +194,10 @@ export function SwarmSim({
           <SimSettingsPanel
             id={panelId}
             host={host}
-            roomSize={ROOM_SIZE}
-            geofenceSize={GEOFENCE_SIZE}
+            areaLabel={sizes.areaLabel}
+            roomSize={sizes.roomSize}
+            geofenceSize={sizes.geofenceSize}
+            boardSize={sizes.boardSize}
             layers={layers}
             onLayerChange={setLayer}
           />
@@ -187,12 +218,15 @@ function SimCanvas({
   swarm,
   swarmId,
   strokes,
+  scene,
+  turn,
   onLog,
   onCounts,
   interactive,
   variant,
   layers,
-}: Pick<SwarmSimProps, "strokes" | "onLog" | "variant"> & {
+}: Pick<SwarmSimProps, "strokes" | "onLog" | "variant" | "turn"> & {
+  scene: SimScene;
   swarm: SwarmDrone[];
   swarmId: string;
   onCounts: (counts: SwarmCounts) => void;
@@ -206,9 +240,11 @@ function SimCanvas({
   const droneAnchors = useRef<Vector3[]>([]);
   const host = variant === "host";
 
+  const { stage } = scene;
+  const room = stage.room;
   const controller = useMemo(
-    () => colors && new FlightController(swarm, ledPalette(colors), swarmId),
-    [swarm, colors, swarmId],
+    () => colors && new FlightController(swarm, ledPalette(colors), swarmId, stage),
+    [swarm, colors, swarmId, stage],
   );
   const [marksVersion, setMarksVersion] = useState(0);
   useEffect(
@@ -222,6 +258,14 @@ function SimCanvas({
     if (strokes && strokes.length > 0) controller.fly(strokes, performance.now());
     else controller.standby(performance.now());
   }, [controller, strokes]);
+
+  // The next turn: whoever is still on the way home is parked at once (not on the first render).
+  const shownTurn = useRef(turn);
+  useEffect(() => {
+    if (shownTurn.current === turn) return;
+    shownTurn.current = turn;
+    controller?.newTurn();
+  }, [controller, turn]);
 
   // marksVersion: the controller says when the labels change (crash, takeover, end of round).
   const marks = useMemo(() => (marksVersion >= 0 && controller ? controller.marks() : []), [controller, marksVersion]);
@@ -241,27 +285,28 @@ function SimCanvas({
       <Canvas
         dpr={[1, 2]}
         shadows
-        camera={{ position: CAMERA_START_SCENE, fov: 55, near: 0.1, far: 200 }}
+        camera={{ position: scene.cameraStart, fov: 55, near: 0.1, far: Math.max(200, room.depth * 4) }}
         gl={{ antialias: true }}
       >
         <color attach="background" args={[colors.canvas]} />
         <hemisphereLight args={[undefined, undefined, 1.6]} />
         <directionalLight
-          position={[ROOM.width * 0.2, ROOM.height * 2.5, ROOM.depth * 0.3]}
+          position={[room.width * 0.2, Math.max(room.height, 10) * 2.5, room.depth * 0.3]}
           intensity={1.8}
           castShadow
           shadow-mapSize={[4096, 4096]}
-          shadow-camera-far={ROOM.height * 5}
+          shadow-camera-far={Math.max(room.height, 10) * 5 + room.depth}
           shadow-bias={-0.0004}
-          shadow-camera-left={-ROOM.width}
-          shadow-camera-right={ROOM.width}
-          shadow-camera-top={ROOM.depth}
-          shadow-camera-bottom={-ROOM.depth}
+          shadow-camera-left={-room.width}
+          shadow-camera-right={room.width}
+          shadow-camera-top={room.depth}
+          shadow-camera-bottom={-room.depth}
         />
 
-        <SimRoom colors={colors} droneCount={swarm.length} layers={layers} />
+        <SimRoom colors={colors} scene={scene} layers={layers} />
         <DroneSwarm
           swarm={swarm}
+          scene={scene}
           controller={controller}
           colors={colors}
           reducedMotion={reducedMotion}
@@ -271,7 +316,8 @@ function SimCanvas({
         />
         <ProjectedLabels anchors={droneAnchors} container={droneLabels} />
 
-        <RoomCamera interactive={interactive} />
+        {/* key: a new stage puts the camera back on its start, aimed at the new board. */}
+        <RoomCamera key={`${stage.area}${room.width}${room.height}${room.depth}`} interactive={interactive} scene={scene} />
       </Canvas>
 
       {/* HTML labels on top of the 3D view; ProjectedLabels moves them every frame. Status in words, never color alone. */}
