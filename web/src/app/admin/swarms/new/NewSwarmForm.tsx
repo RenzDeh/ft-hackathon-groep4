@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { z } from "zod";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { Field, TextArea, TextInput } from "@/components/admin/AdminField";
@@ -323,38 +323,48 @@ export function NewSwarmForm() {
                   Upload or paste a CSV to see the drones here before you save them.
                 </EmptyState>
               ) : (
-                <AdminTable caption="Preview of the drones in the CSV" className="max-h-[28rem] overflow-y-auto border-t border-line">
+                <AdminTable caption="Preview of the drones in the CSV" className="max-h-112 overflow-y-auto border-t border-line">
                   <thead className="sticky top-0 bg-surface-raised">
                     <tr>
                       <Th className="w-14 text-right">Line</Th>
                       <Th>Name</Th>
                       <Th>Type</Th>
                       <Th>Address</Th>
-                      <Th>Result</Th>
+                      <Th className="hidden md:table-cell">Result</Th>
                     </tr>
                   </thead>
                   <tbody>
                     {preview.rows.map((row) => {
                       const rowErrors = errors.get(row.line);
                       const [rowName, type = "", address = ""] = row.cells;
+                      const result = rowErrors ? (
+                        <span className="flex flex-col gap-0.5 text-ui-sm text-danger">
+                          {rowErrors.map((message) => (
+                            <span key={message}>{message}</span>
+                          ))}
+                        </span>
+                      ) : (
+                        <StatusText tone="success">OK</StatusText>
+                      );
+                      const errorRow = rowErrors ? "bg-danger-soft/40 hover:bg-danger-soft/60" : undefined;
                       return (
-                        <Tr key={row.line} className={rowErrors ? "bg-danger-soft/40 hover:bg-danger-soft/60" : undefined}>
-                          <Td className="text-right font-mono text-ui-sm text-ink-muted tabular-nums">{row.line}</Td>
-                          <Td className="font-medium whitespace-nowrap">{rowName || <span className="text-ink-muted">—</span>}</Td>
-                          <Td className="text-ink-muted">{type || "—"}</Td>
-                          <Td className="font-mono text-ui-sm whitespace-nowrap text-ink-muted">{address || "—"}</Td>
-                          <Td className="min-w-56">
-                            {rowErrors ? (
-                              <span className="flex flex-col gap-0.5 text-ui-sm text-danger">
-                                {rowErrors.map((message) => (
-                                  <span key={message}>{message}</span>
-                                ))}
-                              </span>
-                            ) : (
-                              <StatusText tone="success">OK</StatusText>
-                            )}
-                          </Td>
-                        </Tr>
+                        <Fragment key={row.line}>
+                          <Tr className={cn(errorRow, rowErrors && "max-md:[&>td]:border-b-0")}>
+                            <Td className="text-right font-mono text-ui-sm text-ink-muted tabular-nums">{row.line}</Td>
+                            <Td className="font-medium whitespace-nowrap">{rowName || <span className="text-ink-muted">—</span>}</Td>
+                            <Td className="text-ink-muted">{type || "—"}</Td>
+                            <Td className="font-mono text-ui-sm whitespace-nowrap text-ink-muted">{address || "—"}</Td>
+                            <Td className="hidden min-w-56 md:table-cell">{result}</Td>
+                          </Tr>
+                          {/* Narrow screens: the reason sits under the row, not in a column off-screen. */}
+                          {rowErrors && (
+                            <Tr className={cn(errorRow, "md:hidden")}>
+                              <Td colSpan={4} className="h-auto pt-0 pb-3 pl-19">
+                                {result}
+                              </Td>
+                            </Tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>

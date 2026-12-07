@@ -57,6 +57,7 @@ export function HostRound({
   const drawerName = nameOf(game.drawerId);
   const over = game.phase === "round_end" || game.phase === "game_over";
   const flying = game.phase === "drawing" && game.drawingDone && !stopped;
+  const repeat = game.settings.mode === "repeat";
   const { progress } = room;
 
   const timer =
@@ -83,15 +84,15 @@ export function HostRound({
     : game.phase === "choosing_word"
       ? (returnNotice ?? "Drones on standby")
       : game.phase === "drawing" && !game.drawingDone
-        ? "Drawing… the drones take off when it's done"
+        ? (repeat ? "Drawing one path… the drones take off when it's done" : "Drawing… the drones take off when it's done")
         : flying && !room.open
-          ? "The drones are flying the drawing. Look up!"
+          ? (repeat ? "Drones are flying the path. Look up!" : "The drones are flying the drawing. Look up!")
           : flying && progress.held === 0
             ? "Drones are taking off…"
             : flying && progress.arrived < progress.held
               ? `Drones are flying into position (${progress.arrived}/${progress.held})`
               : flying
-                ? "Drawing complete. Look up!"
+                ? (repeat ? "Drones are flying the path" : "Drawing complete. Look up!")
                 : progress.away > 0
                   ? `Drones returning to standby… (${progress.returning - progress.away}/${progress.returning})`
                   : game.phase === "round_end"
@@ -109,7 +110,13 @@ export function HostRound({
   }));
 
   const stopButton = (
-    <Button variant="danger" onClick={onEmergencyStop} className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]">
+    <Button
+      variant="danger"
+      onClick={onEmergencyStop}
+      aria-keyshortcuts="Space"
+      title="Emergency stop: land every drone (Space)"
+      className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]"
+    >
       Emergency stop
     </Button>
   );
@@ -127,7 +134,7 @@ export function HostRound({
           round={game.round}
           totalRounds={game.settings.rounds}
           timer={timer}
-          center={<span className="font-display text-heading-3">{game.phase === "drawing" ? "Look up at the drones!" : headline}</span>}
+          center={<span className="font-display text-heading-3">{repeat && "Repeat · "}{game.phase === "drawing" ? "Look up at the drones!" : headline}</span>}
           badge={<span className="hidden sm:contents">{badge}</span>}
         />
       }

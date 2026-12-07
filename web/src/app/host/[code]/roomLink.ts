@@ -35,10 +35,14 @@ const progressSchema = z.object({
 export type RoomProgress = z.infer<typeof progressSchema>;
 export const NO_PROGRESS: RoomProgress = { held: 0, arrived: 0, away: 0, returning: 0 };
 
-/** Room -> host. `hello` asks for the current state; `progress` doubles as a heartbeat. */
+/**
+ * Room -> host. `hello` asks for the current state; `progress` doubles as a heartbeat; `emergency_stop`: the stop
+ * was pressed in the room (operator tab or space bar), so the host ends the round, also without Supabase.
+ */
 const toHostSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello") }),
   progressSchema.extend({ type: z.literal("progress") }),
+  z.object({ type: z.literal("emergency_stop"), reason: z.string() }),
 ]);
 type ToHost = z.infer<typeof toHostSchema>;
 
@@ -69,7 +73,7 @@ function useChannel<In, Out>(code: string, schema: z.ZodType<In>, onMessage: (ms
 }
 
 /** Host side: what the room reports, whether it is open, and a way to tell it what to fly. */
-export function useRoomLink(code: string, onHello: () => void) {
+export function useRoomLink(code: string, onHello: () => void, onEmergencyStop?: (reason: string) => void) {
   const [progress, setProgress] = useState<RoomProgress>(NO_PROGRESS);
   const [lastSeen, setLastSeen] = useState(0);
   const [open, setOpen] = useState(false);
@@ -77,6 +81,10 @@ export function useRoomLink(code: string, onHello: () => void) {
   const send = useChannel<ToHost, ToRoom>(code, toHostSchema, (msg) => {
     if (msg.type === "hello") {
       onHello();
+      return;
+    }
+    if (msg.type === "emergency_stop") {
+      onEmergencyStop?.(msg.reason);
       return;
     }
     const { held, arrived, away, returning } = msg;

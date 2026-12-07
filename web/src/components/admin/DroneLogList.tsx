@@ -1,11 +1,19 @@
 import { cn } from "@/components/ui/cn";
 import type { DroneLog } from "@/lib/types";
 import { AdminStatusBadge, type AdminStatusTone } from "./AdminStatusBadge";
+import type { DroneLogsStatus } from "./useDroneLogs";
 
 export const LOG_LEVEL: Record<DroneLog["level"], { tone: AdminStatusTone; label: string }> = {
   info: { tone: "neutral", label: "Info" },
   warn: { tone: "warning", label: "Warning" },
   error: { tone: "danger", label: "Error" },
+};
+
+/** The Realtime state of a log list, in words. */
+export const LOG_STREAM: Record<DroneLogsStatus, { tone: "live" | "neutral" | "warning"; label: string }> = {
+  live: { tone: "live", label: "Live" },
+  connecting: { tone: "neutral", label: "Connecting" },
+  offline: { tone: "warning", label: "Offline" },
 };
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });

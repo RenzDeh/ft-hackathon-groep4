@@ -7,8 +7,11 @@ import { AdminPage, Card, KpiCard, KpiGrid, StatusText } from "@/components/admi
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { AdminTable, Td, Th, Tr } from "@/components/admin/AdminTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/admin/AdminStates";
+import { DroneLogList, LOG_STREAM } from "@/components/admin/DroneLogList";
+import { SUPABASE_CONFIGURED, useDroneLogs } from "@/components/admin/useDroneLogs";
 import { ago, batteryFraction, BRIDGE_LABEL, useBridgeMonitor, type DroneReading } from "@/components/admin/BridgeMonitor";
-import { countDrones, useSwarms } from "@/components/admin/useSwarms";
+import { countDrones, useSwarms, type AdminSwarm } from "@/components/admin/useSwarms";
+import { mockDroneLogs } from "@/lib/mocks";
 import { dateFormat } from "../SwarmList";
 
 const CRUMBS = [{ label: "Swarms", href: "/admin/swarms" }];
@@ -73,7 +76,7 @@ export function SwarmDetail({ id }: { id: string }) {
       crumbs={CRUMBS}
       meta={swarms.source === "mock" && <AdminStatusBadge tone="warning">Mock data</AdminStatusBadge>}
       actions={
-        <Link href="/admin/logs" className={adminButtonClass({ size: "sm" })}>
+        <Link href={`/admin/logs?swarm=${swarm.id}`} className={adminButtonClass({ size: "sm" })}>
           View logs
         </Link>
       }
@@ -160,6 +163,39 @@ export function SwarmDetail({ id }: { id: string }) {
           </AdminTable>
         )}
       </Card>
+
+      <SwarmEvents swarm={swarm} />
     </AdminPage>
+  );
+}
+
+const RECENT_EVENTS = 8;
+
+/** The latest drone_logs of this swarm, live (the same list as the operator tab and the logs page). */
+function SwarmEvents({ swarm }: { swarm: AdminSwarm }) {
+  const logs = useDroneLogs(swarm.id, { limit: RECENT_EVENTS });
+  const names = new Map(swarm.drones.map((d) => [d.id, d.name]));
+  const shown = SUPABASE_CONFIGURED ? logs.logs : mockDroneLogs.filter((l) => l.swarm_id === swarm.id).slice(0, RECENT_EVENTS);
+  const stream = LOG_STREAM[logs.status];
+
+  return (
+    <Card
+      title="Recent events"
+      description={SUPABASE_CONFIGURED ? <StatusText tone={stream.tone}>{stream.label}</StatusText> : "Mock data"}
+      actions={
+        <Link href={`/admin/logs?swarm=${swarm.id}`} className={adminButtonClass({ size: "sm", variant: "ghost" })}>
+          View all logs
+        </Link>
+      }
+      bodyClassName="px-4 py-1"
+    >
+      {logs.error ? (
+        <ErrorState className="my-3" title="Could not load the events" message={logs.error} />
+      ) : !logs.loaded ? (
+        <LoadingState label="Loading events…" rows={3} className="px-0" />
+      ) : (
+        <DroneLogList logs={shown} names={names} empty="No events for this swarm yet. Connections, low battery and emergency stops show up here." />
+      )}
+    </Card>
   );
 }

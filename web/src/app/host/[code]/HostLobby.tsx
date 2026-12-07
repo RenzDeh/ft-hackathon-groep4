@@ -32,7 +32,7 @@ import {
 } from "@/lib/game";
 import { writeDroneLog } from "@/lib/drone";
 import { useChannel } from "@/lib/realtime";
-import { channels, parseSwarmMessage, type GameMessage, type GameState, type Player, type SwarmMessage } from "@/lib/types";
+import { channels, parseSwarmMessage, type GameMessage, type GameMode, type GameState, type Player, type SwarmMessage } from "@/lib/types";
 import { applyRoundMessage, type PhoneRound } from "../../play/[code]/round";
 import { setupPath, useHostGame, type HostGame } from "../setupStorage";
 import { HostGameOver } from "./HostGameOver";
@@ -42,6 +42,7 @@ import { roomPath, useRoomLink } from "./roomLink";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const TICK_MS = 500;
+const MODE_NAMES: Record<GameMode, string> = { skribbl: "Skribbl", repeat: "Repeat", live_follow: "Live follow" };
 /** The longest the next turn waits for the drones to fly back to standby. */
 const RETURN_TIMEOUT_MS = 30_000;
 /** How long a drawer may be gone (a reload takes a few seconds) before their turn ends. */
@@ -205,7 +206,12 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const flying = game.phase === "drawing" && game.drawingDone;
   const roomState = useRef({ turn: "", flying: false, strokes: game.strokes });
   roomState.current = { turn: `${game.round}:${game.drawerId}`, flying, strokes: game.strokes };
-  const room = useRoomLink(code, () => sendRoomState());
+  // A stop pressed in the room (operator tab, space bar there) ends the round here too, also without Supabase.
+  const room = useRoomLink(
+    code,
+    () => sendRoomState(),
+    (reason) => onMessage({ type: "emergency_stop", swarmId, reason }),
+  );
   function sendRoomState() {
     const { turn, flying, strokes } = roomState.current;
     room.send({ type: "state", turn, drones: flying ? "flying" : "standby", strokes: flying ? strokes : [] });
@@ -288,6 +294,25 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     setStopped(true);
     dispatch((state) => handleMessage(state, { type: "emergency_stop", swarmId, reason }));
   }
+
+  // Space = emergency stop during a round, like the operator tab (not while typing or on a button: space clicks it).
+  const inRound = game.phase === "choosing_word" || game.phase === "drawing" || game.phase === "round_end";
+  const stopRef = useRef(stopEverything);
+  useEffect(() => {
+    stopRef.current = stopEverything;
+  });
+  useEffect(() => {
+    if (!inRound || stopped) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName))) return;
+      event.preventDefault();
+      stopRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inRound, stopped]);
 
   function continueAfterStop() {
     // Fresh drones on their standby spots: the stopped ones landed wherever they were.
@@ -518,7 +543,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
               <Avatar name={hostGame.hostName} className="size-8 text-[13px]" />
               Hosted by <b>{hostGame.hostName}</b>
             </span>
-            <SettingChip>Skribbl</SettingChip>
+            <SettingChip>{MODE_NAMES[hostGame.settings.mode]}</SettingChip>
             <SettingChip>{hostGame.settings.droneCount} drones</SettingChip>
             <SettingChip>
               {hostGame.settings.rounds} rounds × {hostGame.settings.drawTimeSeconds}s

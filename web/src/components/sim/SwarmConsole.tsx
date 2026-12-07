@@ -46,7 +46,7 @@ export type SwarmConsoleProps = {
 
 /**
  * The swarm as one block for the host screen: the 3D sim, and an Operator
- * button in its toolbar that opens the operator tab over the sim. Nothing
+ * button in its toolbar that opens the operator tab next to the sim. Nothing
  * covers the 3D view: the emergency stop is the space bar (and the big button
  * in the operator tab); while it is on, the toolbar says so, with Resume.
  * Fills the box its parent gives it.
@@ -137,25 +137,28 @@ export function SwarmConsole({
   );
 
   return (
-    <div className={cn("relative h-full min-h-0 w-full overflow-hidden", className)}>
-      <SwarmSim
-        drones={drones}
-        swarm={link.swarm}
-        strokes={strokes}
-        onLog={log}
-        variant={variant}
-        skin={skin}
-        interactive={interactive}
-        toolbarActions={actions}
-      />
+    // The operator tab opens next to the 3D view (below it on a phone): the view gets smaller, never covered.
+    <div className={cn("flex h-full min-h-0 w-full flex-col overflow-hidden md:flex-row", className)}>
+      <div className="min-h-0 min-w-0 flex-1">
+        <SwarmSim
+          drones={drones}
+          swarm={link.swarm}
+          strokes={strokes}
+          onLog={log}
+          variant={variant}
+          skin={skin}
+          interactive={interactive}
+          toolbarActions={actions}
+        />
+      </div>
 
       {/* Stays mounted while closed, so the logs keep coming in. */}
       <div
         id={panelId}
         hidden={!open}
         className={cn(
-          "absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:border-l",
-          host ? "sm:w-160" : "sm:w-lg",
+          "h-1/2 w-full shrink-0 border-t border-line md:h-auto md:border-t-0 md:border-l",
+          host ? "md:w-lg xl:w-160" : "md:w-sm lg:w-lg",
         )}
       >
         <OperatorTab
