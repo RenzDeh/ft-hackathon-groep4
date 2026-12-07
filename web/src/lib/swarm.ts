@@ -337,3 +337,106 @@ export function planDrawing(
   const busy = new Set(flights.map((f) => f.droneId));
   return { flights, idle: drones.filter((d) => !busy.has(d.id)).map((d) => d.id), standby };
 }
+
+// ---- Repeat mode: a few drones fly the drawn path over and over, as a loop ----
+
+export type LoopPlan = {
+  /** The path in meters, closed: the last point is the first again. */
+  path: Vec3[];
+  /** Distance along the path to every point of `path` (meters), so cumulative[last] = length. */
+  cumulative: number[];
+  length: number;
+  /** Where each drone starts on the loop (meters along the path). One entry per flying drone. */
+  offsets: number[];
+  speed: number; // m/s
+};
+
+const LOOP_CHECK_STEP = 0.1; // m: how finely the safety check walks along the loop
+
+// The point `along` meters into the loop (it wraps around, so any number works).
+function pointOnLoop(plan: LoopPlan, along: number): Vec3 {
+  const { path, cumulative, length } = plan;
+  if (path.length === 1 || length === 0) return path[0];
+  const s = ((along % length) + length) % length;
+  // Binary search for the piece of path that holds s.
+  let lo = 0;
+  let hi = cumulative.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (cumulative[mid] <= s) lo = mid;
+    else hi = mid;
+  }
+  const piece = cumulative[hi] - cumulative[lo];
+  const t = piece === 0 ? 0 : (s - cumulative[lo]) / piece;
+  const [a, b] = [path[lo], path[hi]];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+// Where every drone of the loop is at tSec seconds after the start. Same order as plan.offsets.
+export function loopPositions(plan: LoopPlan, tSec: number): Vec3[] {
+  return plan.offsets.map((offset) => pointOnLoop(plan, offset + plan.speed * tSec));
+}
+
+// Can these drones fly the loop forever without coming too close? They all move at the same speed,
+// so after one gap (loop length / drones) every drone stands where its neighbour stood: checking
+// that one stretch of time covers the whole flight. Catches crossings (an 8) and narrow bends.
+function loopIsSafe(plan: LoopPlan): boolean {
+  const n = plan.offsets.length;
+  if (n < 2) return true;
+  const span = plan.length / n;
+  const steps = Math.max(1, Math.ceil(span / LOOP_CHECK_STEP));
+  for (let step = 0; step <= steps; step++) {
+    const positions = plan.offsets.map((offset) => pointOnLoop(plan, offset + (span * step) / steps));
+    if (findConflicts(positions).length > 0) return false;
+  }
+  return true;
+}
+
+// Equal gaps for n drones, optionally with drone `shifted` moved `delta` meters along the loop.
+function loopOffsets(length: number, n: number, shifted = -1, delta = 0): number[] {
+  return Array.from({ length: n }, (_, i) => (i * length) / n + (i === shifted ? delta : 0));
+}
+
+// The drawn path as a loop: strokes -> meters -> end joined to the start -> drones spread evenly,
+// each with its own start point, at least minSpacing apart. A short loop gets fewer drones.
+// If the path crosses itself (an 8), two drones could meet on the crossing: then one drone gets
+// another start point, and if that does not help, one drone fewer flies.
+export function planLoop(
+  strokes: Stroke[],
+  droneCount: number,
+  stage: Stage = DEFAULT_STAGE,
+  speed: number = SPEED.indoor,
+): LoopPlan {
+  const path: Vec3[] = [];
+  for (const stroke of strokes) {
+    for (const point of stroke.points) {
+      const p = canvasToRoom(point, stage);
+      const last = path[path.length - 1];
+      if (!last || distance3(last, p) > 1e-6) path.push(p);
+    }
+  }
+  const empty: LoopPlan = { path, cumulative: path.map(() => 0), length: 0, offsets: [], speed: 0 };
+  if (path.length < 2) return empty;
+  path.push(path[0]); // close the loop
+
+  const cumulative = [0];
+  for (let i = 1; i < path.length; i++) cumulative.push(cumulative[i - 1] + distance3(path[i - 1], path[i]));
+  const length = cumulative[cumulative.length - 1];
+  const base = { path, cumulative, length, speed: Math.min(speed, stage.maxSpeed) };
+
+  const most = Math.max(0, Math.min(Math.floor(droneCount), Math.floor(length / minSpacing() + 1e-9)));
+  for (let n = most; n > 0; n--) {
+    const even = { ...base, offsets: loopOffsets(length, n) };
+    if (loopIsSafe(even)) return even;
+    // Move one drone a bit along the loop; the gap to its neighbours stays at least minSpacing.
+    const gap = length / n;
+    const room = gap - minSpacing();
+    for (let shifted = 0; shifted < n && room > 0; shifted++) {
+      for (const part of [0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]) {
+        const shiftedPlan = { ...base, offsets: loopOffsets(length, n, shifted, part * room) };
+        if (loopIsSafe(shiftedPlan)) return shiftedPlan;
+      }
+    }
+  }
+  return { ...empty, path, cumulative, length };
+}
