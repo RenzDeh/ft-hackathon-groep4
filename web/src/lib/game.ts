@@ -1,8 +1,20 @@
-import { DEMO_SWARM_ID, playerSchema, type GameSettings, type GameState, type Player } from "./types";
+import {
+  DEMO_SWARM_ID,
+  playerSchema,
+  type GameMessage,
+  type GameSettings,
+  type GameState,
+  type Player,
+  type RoundEndMessage,
+  type Score,
+  type StrokeMessage,
+} from "./types";
 
 export const GAME_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const GAME_CODE_LENGTH = 5;
 export const MAX_PLAYERS = 12;
+export const MIN_PLAYERS = 2;
+export const ROUND_END_SECONDS = 6;
 
 const PLAYER_ID_KEY = "drone-draw:player-id";
 
@@ -122,4 +134,204 @@ export function getOrCreatePlayerId(): string {
   const created = window.crypto.randomUUID();
   window.localStorage.setItem(PLAYER_ID_KEY, created);
   return created;
+}
+
+export type Outgoing = { to: "all" | { playerId: string }; message: GameMessage };
+export type Step = { state: GameState; outgoing: Outgoing[] };
+
+const done = (state: GameState, outgoing: Outgoing[] = []): Step => ({ state, outgoing });
+
+export function wordHint(word: string): string {
+  return word
+    .split(" ")
+    .map((part) => [...part].map(() => "_").join(" "))
+    .join("   ");
+}
+
+export function pickWordOptions(pool: string[], used: string[], random: () => number = Math.random): string[] {
+  const fresh = pool.filter((w) => !used.includes(w));
+  const source = fresh.length >= 3 ? [...fresh] : [...pool];
+  const picked: string[] = [];
+  while (picked.length < 3 && source.length > 0) {
+    picked.push(source.splice(Math.floor(random() * source.length), 1)[0]);
+  }
+  return picked;
+}
+
+export function addPoints(scores: Score[], playerId: string, points: number): Score[] {
+  const found = scores.some((s) => s.playerId === playerId);
+  const next = found ? scores : [...scores, { playerId, score: 0 }];
+  return next.map((s) => (s.playerId === playerId ? { ...s, score: s.score + points } : s));
+}
+
+export function sortedScores(scores: Score[]): Score[] {
+  return [...scores].sort((a, b) => b.score - a.score);
+}
+
+export function guesserIds(state: GameState): string[] {
+  return state.players.map((p) => p.id).filter((id) => id !== state.drawerId);
+}
+
+export function canStartGame(state: GameState): boolean {
+  return state.phase === "lobby" && state.players.length >= MIN_PLAYERS;
+}
+
+function isLastTurn(state: GameState): boolean {
+  const index = state.drawerOrder.indexOf(state.drawerId ?? "");
+  return state.round >= state.settings.rounds && index === state.drawerOrder.length - 1;
+}
+
+function startTurn(state: GameState, drawerId: string, round: number, wordPool: string[], now: number): Step {
+  const wordOptions = pickWordOptions(wordPool, state.usedWords);
+  const chooseEndsAt = now + state.settings.chooseTimeSeconds * 1000;
+  const next: GameState = {
+    ...state,
+    phase: "choosing_word",
+    round,
+    drawerId,
+    wordOptions,
+    word: null,
+    strokes: [],
+    correctGuessers: [],
+    roundStartedAt: now,
+    chooseEndsAt,
+    drawEndsAt: null,
+  };
+  const base = { type: "start_round" as const, round, totalRounds: state.settings.rounds, drawerId, chooseEndsAt };
+  return done(next, [
+    { to: "all", message: base },
+    { to: { playerId: drawerId }, message: { ...base, wordOptions } },
+  ]);
+}
+
+export function startGame(state: GameState, wordPool: string[], now: number = Date.now()): Step {
+  if (!canStartGame(state)) return done(state);
+  const drawerOrder = state.players.map((p) => p.id);
+  const scores = state.players.map((p) => ({ playerId: p.id, score: 0 }));
+  return startTurn({ ...state, drawerOrder, scores, usedWords: [] }, drawerOrder[0], 1, wordPool, now);
+}
+
+function beginDrawing(state: GameState, word: string, now: number): Step {
+  const drawEndsAt = now + state.settings.drawTimeSeconds * 1000;
+  const next: GameState = {
+    ...state,
+    phase: "drawing",
+    word,
+    wordOptions: [],
+    usedWords: [...state.usedWords, word],
+    drawEndsAt,
+  };
+  return done(next, [
+    { to: "all", message: { type: "word_chosen", drawerId: state.drawerId ?? "", hint: wordHint(word), drawEndsAt } },
+  ]);
+}
+
+export function endRound(state: GameState, reason: RoundEndMessage["reason"]): Step {
+  if (state.phase !== "choosing_word" && state.phase !== "drawing") return done(state);
+  const gameOver = isLastTurn(state);
+  const next: GameState = { ...state, phase: gameOver ? "game_over" : "round_end", wordOptions: [], chooseEndsAt: null, drawEndsAt: null };
+  return done(next, [
+    {
+      to: "all",
+      message: {
+        type: "round_end",
+        round: state.round,
+        word: state.word ?? "",
+        reason,
+        scores: sortedScores(state.scores),
+        gameOver,
+      },
+    },
+  ]);
+}
+
+export function nextTurn(state: GameState, wordPool: string[], now: number = Date.now()): Step {
+  if (state.phase !== "round_end") return done(state);
+  const index = state.drawerOrder.indexOf(state.drawerId ?? "");
+  const wraps = index + 1 >= state.drawerOrder.length;
+  const round = wraps ? state.round + 1 : state.round;
+  if (round > state.settings.rounds) return done({ ...state, phase: "game_over" });
+  return startTurn(state, state.drawerOrder[wraps ? 0 : index + 1], round, wordPool, now);
+}
+
+export function tick(state: GameState, now: number = Date.now()): Step {
+  if (state.phase === "choosing_word" && state.chooseEndsAt !== null && now >= state.chooseEndsAt) {
+    const word = state.wordOptions[Math.floor(Math.random() * state.wordOptions.length)];
+    return word ? beginDrawing(state, word, now) : endRound(state, "time_up");
+  }
+  if (state.phase === "drawing" && state.drawEndsAt !== null && now >= state.drawEndsAt) {
+    return endRound(state, "time_up");
+  }
+  return done(state);
+}
+
+export function guessPoints(state: GameState, now: number): number {
+  if (state.drawEndsAt === null) return 0;
+  const total = state.settings.drawTimeSeconds * 1000;
+  const left = Math.max(0, state.drawEndsAt - now);
+  return Math.max(50, Math.round((500 * left) / total));
+}
+
+export const DRAWER_POINTS_PER_GUESS = 50;
+
+function normalizeGuess(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function handleGuess(state: GameState, playerId: string, text: string, now: number): Step {
+  if (state.phase !== "drawing" || !state.word) return done(state);
+  if (playerId === state.drawerId || state.correctGuessers.includes(playerId)) return done(state);
+  if (!state.players.some((p) => p.id === playerId)) return done(state);
+
+  if (normalizeGuess(text) !== normalizeGuess(state.word)) {
+    return done(state, [{ to: "all", message: { type: "guess", playerId, text, verdict: "wrong" } }]);
+  }
+
+  const points = guessPoints(state, now);
+  let scores = addPoints(state.scores, playerId, points);
+  if (state.drawerId) scores = addPoints(scores, state.drawerId, DRAWER_POINTS_PER_GUESS);
+  const next: GameState = { ...state, scores, correctGuessers: [...state.correctGuessers, playerId] };
+  const outgoing: Outgoing[] = [
+    { to: "all", message: { type: "correct_guess", playerId, points, scores: sortedScores(scores) } },
+  ];
+
+  const everyone = guesserIds(next).every((id) => next.correctGuessers.includes(id));
+  if (!everyone) return done(next, outgoing);
+  const ended = endRound(next, "all_guessed");
+  return done(ended.state, [...outgoing, ...ended.outgoing]);
+}
+
+function handleStroke(state: GameState, msg: StrokeMessage): Step {
+  if (state.phase !== "drawing" || msg.drawerId !== state.drawerId) return done(state);
+  const existing = state.strokes.find((s) => s.id === msg.strokeId);
+  const strokes = existing
+    ? state.strokes.map((s) => (s.id === msg.strokeId ? { ...s, points: [...s.points, ...msg.points] } : s))
+    : [...state.strokes, { id: msg.strokeId, color: msg.color, points: msg.points }];
+  return done({ ...state, strokes });
+}
+
+export function handleMessage(state: GameState, msg: GameMessage, now: number = Date.now()): Step {
+  switch (msg.type) {
+    case "player_join": {
+      const result = addPlayer(state, msg.player);
+      return done(result.state);
+    }
+    case "word_chosen": {
+      if (!("word" in msg) || state.phase !== "choosing_word") return done(state);
+      if (msg.drawerId !== state.drawerId || !state.wordOptions.includes(msg.word)) return done(state);
+      return beginDrawing(state, msg.word, now);
+    }
+    case "stroke":
+      return handleStroke(state, msg);
+    case "guess":
+      return msg.verdict ? done(state) : handleGuess(state, msg.playerId, msg.text, now);
+    case "emergency_stop":
+      return endRound(state, "emergency_stop");
+    default:
+      return done(state);
+  }
+}
+
+export function gameReducer(state: GameState, msg: GameMessage, now: number = Date.now()): GameState {
+  return handleMessage(state, msg, now).state;
 }
