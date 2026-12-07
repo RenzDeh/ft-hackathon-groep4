@@ -49,7 +49,9 @@ export const mockScores: Score[] = [
 export const mockSettings: GameSettings = {
   mode: "skribbl",
   swarmId: DEMO_SWARM_ID,
-  droneCount: 50,
+  droneCount: 44,
+  area: "indoor",
+  ceilingHeight: 10,
   rounds: 3,
   drawTimeSeconds: 80,
   chooseTimeSeconds: 15,
@@ -73,6 +75,34 @@ export const mockDrones: Drone[] = Array.from({ length: 50 }, (_, i) => {
     created_at: MOCK_CREATED_AT,
   };
 });
+
+/** The same swarm as supabase/migrations/0002_outdoor_swarm.sql: 300 virtual drones for a detailed drawing outdoors. */
+export const OUTDOOR_SWARM_ID = "00000000-0000-0000-0000-000000000002";
+
+export const mockOutdoorSwarm: Swarm = {
+  id: OUTDOOR_SWARM_ID,
+  name: "Outdoor show swarm",
+  bridge_id: null,
+  created_at: MOCK_CREATED_AT,
+};
+
+export const mockOutdoorDrones: Drone[] = Array.from({ length: 300 }, (_, i) => {
+  const n = i + 1;
+  return {
+    id: `00000000-0000-0000-0002-${String(n).padStart(12, "0")}`,
+    swarm_id: OUTDOOR_SWARM_ID,
+    name: `Drone ${n}`,
+    type: "virtual",
+    uri: null,
+    created_at: MOCK_CREATED_AT,
+  };
+});
+
+/** The mock swarms with their drones: what the app shows without Supabase. */
+export const mockSwarms: { swarm: Swarm; drones: Drone[] }[] = [
+  { swarm: mockSwarm, drones: mockDrones },
+  { swarm: mockOutdoorSwarm, drones: mockOutdoorDrones },
+];
 
 export const mockStrokes: Stroke[] = [
   {

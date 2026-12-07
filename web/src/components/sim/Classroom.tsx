@@ -7,8 +7,9 @@ import { ROOM, toScene } from "./room";
 import type { SimColors } from "./sim-colors";
 
 const W = ROOM.width;
-const H = ROOM.height;
 const D = ROOM.depth;
+/** Gap a piece of furniture keeps from the ceiling. */
+const CEILING_GAP = 0.05;
 
 type Shape = "box" | "sphere" | "cylinder";
 
@@ -30,8 +31,8 @@ const WINDOWS_LEFT = [3.5, 8.5, 13.5, 18.5, 23.5];
 const WINDOWS_RIGHT = [8.5, 13.5, 18.5];
 const DOORS = [3, 24];
 
-/** All the furniture of the classroom, in room coordinates. */
-function classroomSolids(c: SimColors): Solid[] {
+/** All the furniture of the classroom with ceiling height H, in room coordinates. Nothing pokes through the ceiling. */
+function classroomSolids(c: SimColors, H: number): Solid[] {
   const solids: Solid[] = [];
   const bright = [c.yellow, c.cyan, c.pink, c.lime, c.violet, c.orange];
   const flowers = [c.pink, c.yellow, c.violet, c.red];
@@ -84,7 +85,10 @@ function classroomSolids(c: SimColors): Solid[] {
   };
 
   /** A window in a side wall: glass, frame, panes, and a sill for the low ones. */
-  const addWindow = (side: 1 | -1, z: number, y0: number, height: number) => {
+  const addWindow = (side: 1 | -1, z: number, y0: number, fullHeight: number) => {
+    // A low ceiling cuts the window short, or leaves no room for it at all.
+    const height = Math.min(fullHeight, H - 0.3 - y0);
+    if (height < 0.6) return;
     const wall = side === 1 ? 0 : W;
     const width = 4.2;
     box([wall + side * 0.02, y0, z], [0.04, height, width], c.glass);
@@ -278,7 +282,7 @@ function classroomSolids(c: SimColors): Solid[] {
   );
   pinboard([W / 2 + 3, 1.6, 0], 4, 1.3, [0, 0, 1]);
 
-  return solids;
+  return solids.filter(({ base, size }) => base[1] + size[1] <= H - CEILING_GAP);
 }
 
 const scratch = { matrix: new Matrix4(), position: new Vector3(), rotation: new Quaternion(), scale: new Vector3() };
@@ -322,11 +326,11 @@ const SHAPES: Shape[] = ["box", "sphere", "cylinder"];
  * with coloured chairs, cupboards, a bookcase, pinboards, plants with
  * flowers and ceiling lights. Static: three draw calls for all of it.
  */
-export function Classroom({ colors }: { colors: SimColors }) {
+export function Classroom({ colors, height: H }: { colors: SimColors; /** Ceiling height, in metres. */ height: number }) {
   const byShape = useMemo(() => {
-    const solids = classroomSolids(colors);
+    const solids = classroomSolids(colors, H);
     return SHAPES.map((shape) => ({ shape, solids: solids.filter((solid) => solid.shape === shape) }));
-  }, [colors]);
+  }, [colors, H]);
 
   return (
     <group>

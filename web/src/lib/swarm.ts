@@ -1,80 +1,225 @@
 import { resample, totalLength } from "./resample";
-import type { Point, Stroke, Vec3 } from "./types";
+import { CEILING_MAX, CEILING_MIN, MAX_DRONES, type PlayArea, type Point, type Stroke, type Vec3 } from "./types";
 
 // The room in meters: x = width, y = height (up), z = depth (0 = the front wall, where the audience is).
-// The 3D sim uses the same ROOM, so the sim and the swarm share one room.
-// A long, high classroom: the swarm waits at the back wall, the board hangs just in front of it,
-// and the camera of the sim stands far away at the front.
+// The 3D sim uses the same numbers, so the sim and the swarm share one room.
+// Indoors: a long classroom: the swarm waits at the back wall, the board hangs just in front of it,
+// and the camera of the sim stands far away at the front. The ceiling comes from the host setup.
 export const ROOM = {
   width: 16,
-  height: 10,
+  height: CEILING_MAX, // the highest ceiling; stageFor uses the real one
   depth: 36,
   margin: 0.3, // distance to walls, floor and ceiling
   minDistH: 0.4, // side by side
   minDistV: 0.5, // above each other (downwash)
   drawPlaneZ: 31, // the drawing hangs as a board at this depth, just in front of the standby grid
-  boardSize: 5, // the board is at most this big, so 50 drones still have ink for a drawing
-  standbyFrontZ: 32.5, // standby grid starts here and runs to the back wall, away from the board
-  standbyColumns: 10, // at most this many drones side by side in the standby grid
+  standbyFrontZ: 31.5, // the standby grid runs from the back wall to here, never into the board
+  standbyColumns: 10, // indoors at most this many drones side by side, until the rows run out
 } as const;
 
-// The geofence: the flight zone at the back of the room, around the board and the standby grid.
-// Drones never leave it. It stays clear of the cupboards and furniture along the walls, and keeps
-// ROOM.margin from the back wall and the ceiling. It starts at the floor, because the standby
-// grid is on the floor (landed); a flying point keeps ROOM.margin from the floor (clampToRoom).
-export const GEOFENCE: { min: Vec3; max: Vec3 } = {
-  min: [3, 0, 27],
-  max: [ROOM.width - 3, ROOM.height - ROOM.margin, ROOM.depth - ROOM.margin],
+// Indoors the flight zone stays clear of the cupboards and furniture along the walls (x 3 to 13, from z 27).
+const INDOOR_FENCE = { left: 3, right: ROOM.width - 3, front: 27 };
+
+// Every drone needs at least this much line (meters), otherwise neighbours on a line fly too close.
+// A function, not a constant: resample.ts and swarm.ts import each other.
+export function minSpacing(): number {
+  return Math.max(ROOM.minDistH, ROOM.minDistV);
+}
+
+// ---- Stage: where the drones fly, and how big the drawing is ----
+//
+// Detail comes from the board size: at 50 cm between drones, a 5 m board is only 10 drones wide.
+// So the board grows with the drones: droneCount drones always give about INK_TARGET board widths
+// of line (the ink), and more drones give a bigger board, so more detail. The room caps it:
+// indoors the ceiling, outdoors MAX_BOARD_OUTDOOR. The phone's ink, the flight plan and the 3D sim
+// all take the board from stageFor, so they always agree.
+
+/** Board widths of line the drawer gets when the board can grow freely. */
+export const INK_TARGET = 5;
+/** Never more ink than this (board widths): when the room caps the board, it caps the drones too. */
+export const INK_MAX = 10;
+export const MIN_BOARD = 2; // m
+export const MAX_BOARD_OUTDOOR = 40; // m
+/** Max speed of a virtual drone (m/s). Outdoors the flights are 20+ m: show drones fly 3 to 5 m/s. */
+export const SPEED = { indoor: 1, outdoor: 4 } as const;
+
+// Outdoors: an open field. The board hangs above the grass, the swarm waits on the ground behind it.
+const OUTDOOR = {
+  boardBottom: 2, // m above the ground
+  side: 12, // field on each side of the board
+  sky: 8, // field height above the board (for the sim)
+  standbyGap: 1.5, // from the board to the first standby row
+  behind: 12, // flight zone behind the board, for the standby grid
+  minAudience: 15, // audience at least this far from the board
 };
 
-const usableWidth = ROOM.width - 2 * ROOM.margin;
-const usableHeight = ROOM.height - 2 * ROOM.margin;
+export type Stage = {
+  area: PlayArea;
+  /** Indoors only; null outdoors. */
+  ceilingHeight: number | null;
+  /** Drones that draw (the ink). */
+  droneCount: number;
+  /** Indoors the classroom, outdoors the field the sim shows. */
+  room: { width: number; height: number; depth: number };
+  /** The flight zone: drones never leave it. Starts at the floor (the standby grid is landed). */
+  geofence: { min: Vec3; max: Vec3 };
+  /** The drawing: bottom left corner (seen from the audience), at its depth, and its size in meters. */
+  board: { min: Vec3; size: number };
+  /**
+   * Standby grid on the floor: x range, the first row's z, the step to the next row, how many columns it
+   * prefers (compact) and how many rows fit. It only gets wider than `columns` when the rows are full.
+   */
+  standby: { minX: number; maxX: number; startZ: number; step: number; columns: number; rows: number };
+  maxSpeed: number;
+};
 
-// Meters per canvas unit. Same scale for x and y, otherwise a circle becomes an oval.
-// resample.ts uses this for the ink bar.
-export function canvasScale(): number {
-  return Math.min(usableWidth, usableHeight, ROOM.boardSize);
-}
-
-// resample picks the points on the drawing (0..1), canvasToRoom turns them into meters in the room.
-// Canvas y goes down, room y goes up: hence 1 - y.
-export function canvasToRoom(point: Point): Vec3 {
-  const scale = canvasScale();
-  const offsetX = ROOM.margin + (usableWidth - scale) / 2;
-  const offsetY = ROOM.margin + (usableHeight - scale) / 2;
-  return clampToRoom([offsetX + point.x * scale, offsetY + (1 - point.y) * scale, ROOM.drawPlaneZ]);
-}
+export type StageInput = { area?: PlayArea | null; ceilingHeight?: number | null; droneCount: number };
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-// Safety net: pushes a point outside the geofence back inside it.
-export function clampToRoom([x, y, z]: Vec3): Vec3 {
-  return [
-    clamp(x, GEOFENCE.min[0], GEOFENCE.max[0]),
-    clamp(y, Math.max(GEOFENCE.min[1], ROOM.margin), GEOFENCE.max[1]),
-    clamp(z, GEOFENCE.min[2], GEOFENCE.max[2]),
-  ];
+function ceilingOf(ceilingHeight: number | null | undefined): number {
+  return clamp(ceilingHeight ?? CEILING_MAX, CEILING_MIN, CEILING_MAX);
 }
 
-// Parking spots on the floor at the back of the room. Drones wait here between rounds,
-// fly one by one to their point on the board and come back here afterwards.
-// y = 0: in standby a drone has landed, so the floor margin does not apply.
-export function standbyPositions(count: number): Vec3[] {
-  const gap = ROOM.minDistH;
-  const cols = Math.min(Math.floor((ROOM.width - 2 * ROOM.margin) / gap + 1e-9) + 1, ROOM.standbyColumns);
-  const rows = Math.floor((ROOM.depth - ROOM.margin - ROOM.standbyFrontZ) / gap + 1e-9) + 1; // 1e-9: rounding, e.g. 1.6 / 0.4 = 3.9999
-  if (count > cols * rows) throw new Error(`Room too small for ${count} drones`);
+/** The biggest board this area allows, in meters. */
+export function maxBoardSize(area: PlayArea, ceilingHeight?: number | null): number {
+  if (area === "outdoor") return MAX_BOARD_OUTDOOR;
+  const width = INDOOR_FENCE.right - INDOOR_FENCE.left - 2 * ROOM.margin;
+  return Math.min(width, ceilingOf(ceilingHeight) - 2 * ROOM.margin);
+}
 
-  // Center the grid in x; fill rows from the back wall forward.
-  const startX = ROOM.margin + (ROOM.width - 2 * ROOM.margin - (cols - 1) * gap) / 2;
-  const backZ = ROOM.depth - ROOM.margin;
-  return Array.from({ length: count }, (_, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    return [startX + col * gap, 0, backZ - row * gap];
-  });
+/** Board size for droneCount drones: about INK_TARGET board widths of line, within the area's limits. */
+export function boardSizeFor(area: PlayArea, ceilingHeight: number | null | undefined, droneCount: number): number {
+  const max = maxBoardSize(area, ceilingHeight);
+  const wanted = (Math.max(0, droneCount) * minSpacing()) / INK_TARGET;
+  return clamp(wanted, Math.min(MIN_BOARD, max), max);
+}
+
+/** The most drones that can draw in this area (more would give more than INK_MAX board widths of ink). */
+export function maxDrawingDrones(area: PlayArea, ceilingHeight?: number | null): number {
+  return Math.min(MAX_DRONES, Math.floor((INK_MAX * maxBoardSize(area, ceilingHeight)) / minSpacing() + 1e-9));
+}
+
+/** Spare drones on standby that take over after a crash or an empty battery: 10%, at least 2. */
+export function reserveCount(drawing: number): number {
+  return drawing <= 0 ? 0 : Math.max(2, Math.ceil(drawing * 0.1));
+}
+
+/** How many of `virtual` drones can draw, keeping their reserves. */
+export function drawingDronesFrom(virtual: number): number {
+  let n = Math.max(0, virtual);
+  while (n > 0 && n + reserveCount(n) > virtual) n--;
+  return n;
+}
+
+export function stageFor({ area: givenArea, ceilingHeight, droneCount }: StageInput): Stage {
+  const area = givenArea ?? "indoor";
+  const size = boardSizeFor(area, ceilingHeight, droneCount);
+  const gap = ROOM.minDistH;
+
+  if (area === "outdoor") {
+    const z = Math.max(OUTDOOR.minAudience, 1.5 * size + 5);
+    const width = size + 2 * OUTDOOR.side;
+    const left = OUTDOOR.side;
+    const bottom = OUTDOOR.boardBottom;
+    const standbyWidth = Math.max(size, 4);
+    return {
+      area,
+      ceilingHeight: null,
+      droneCount,
+      room: { width, height: bottom + size + OUTDOOR.sky, depth: z + OUTDOOR.behind + 4 },
+      geofence: {
+        min: [left - 2, 0, z - 2],
+        max: [left + size + 2, bottom + size + 2, z + OUTDOOR.behind],
+      },
+      board: { min: [left, bottom, z], size },
+      standby: {
+        minX: width / 2 - standbyWidth / 2,
+        maxX: width / 2 + standbyWidth / 2,
+        startZ: z + OUTDOOR.standbyGap,
+        step: gap,
+        // Outdoors as wide as the board: short flights up, a shallow grid.
+        columns: Infinity,
+        rows: Math.floor((OUTDOOR.behind - OUTDOOR.standbyGap) / gap + 1e-9) + 1,
+      },
+      maxSpeed: SPEED.outdoor,
+    };
+  }
+
+  const ceiling = ceilingOf(ceilingHeight);
+  const back = ROOM.depth - ROOM.margin;
+  return {
+    area,
+    ceilingHeight: ceiling,
+    droneCount,
+    room: { width: ROOM.width, height: ceiling, depth: ROOM.depth },
+    // Keeps ROOM.margin from the back wall and the ceiling; a flying point also keeps it from the floor (clampToRoom).
+    geofence: {
+      min: [INDOOR_FENCE.left, 0, INDOOR_FENCE.front],
+      max: [INDOOR_FENCE.right, ceiling - ROOM.margin, back],
+    },
+    // Centred in x and in the height between floor and ceiling margin.
+    board: {
+      min: [ROOM.width / 2 - size / 2, ROOM.margin + (ceiling - 2 * ROOM.margin - size) / 2, ROOM.drawPlaneZ],
+      size,
+    },
+    standby: {
+      minX: INDOOR_FENCE.left + ROOM.margin,
+      maxX: INDOOR_FENCE.right - ROOM.margin,
+      startZ: back,
+      step: -gap,
+      columns: ROOM.standbyColumns,
+      rows: Math.floor((back - ROOM.standbyFrontZ) / gap + 1e-9) + 1,
+    },
+    maxSpeed: SPEED.indoor,
+  };
+}
+
+/** The classroom with its highest ceiling and the 50 drones of the demo swarm: the default everywhere. */
+export const DEFAULT_STAGE: Stage = stageFor({ area: "indoor", ceilingHeight: CEILING_MAX, droneCount: 50 });
+
+/** The geofence of the default stage. */
+export const GEOFENCE = DEFAULT_STAGE.geofence;
+
+// Meters per canvas unit: the board size. Same scale for x and y, otherwise a circle becomes an oval.
+// resample.ts uses this for the ink bar.
+export function canvasScale(stage: Stage = DEFAULT_STAGE): number {
+  return stage.board.size;
+}
+
+// resample picks the points on the drawing (0..1), canvasToRoom turns them into meters in the room.
+// Canvas y goes down, room y goes up: hence 1 - y.
+export function canvasToRoom(point: Point, stage: Stage = DEFAULT_STAGE): Vec3 {
+  const { min, size } = stage.board;
+  return clampToRoom([min[0] + point.x * size, min[1] + (1 - point.y) * size, min[2]], stage);
+}
+
+// Safety net: pushes a point outside the geofence back inside it.
+export function clampToRoom([x, y, z]: Vec3, stage: Stage = DEFAULT_STAGE): Vec3 {
+  const { min, max } = stage.geofence;
+  return [clamp(x, min[0], max[0]), clamp(y, Math.max(min[1], ROOM.margin), max[1]), clamp(z, min[2], max[2])];
+}
+
+// Parking spots on the floor behind the board. Drones wait here between rounds,
+// fly to their point on the board and come back here afterwards.
+// y = 0: in standby a drone has landed, so the floor margin does not apply.
+// Rows fill away from the board's side: indoors from the back wall forward, outdoors from the board backward.
+export function standbyPositions(count: number, stage: Stage = DEFAULT_STAGE): Vec3[] {
+  const gap = ROOM.minDistH;
+  const { minX, maxX, startZ, step, columns, rows } = stage.standby;
+  const maxCols = Math.max(1, Math.floor((maxX - minX) / gap + 1e-9) + 1); // 1e-9: rounding, e.g. 1.6 / 0.4 = 3.9999
+  // Compact: the preferred width, wider only when that many rows can't hold everyone.
+  const cols = Math.min(maxCols, Math.max(Math.min(columns, maxCols), Math.ceil(count / rows)));
+  const used = Math.min(cols, Math.max(count, 1));
+  const startX = (minX + maxX) / 2 - ((used - 1) * gap) / 2;
+  return Array.from({ length: count }, (_, i) => [startX + (i % cols) * gap, 0, startZ + Math.floor(i / cols) * step]);
+}
+
+/** Time between two drones leaving (ms): 200 ms, shorter for a big swarm, so a drawing builds in about 6 s. */
+export function launchDelay(drones: number): number {
+  return drones > 30 ? 6000 / drones : 200;
 }
 
 // Too close = inside an ellipse: wider sideways (minDistH) than vertically (minDistV),
@@ -108,12 +253,6 @@ export function conflictFreeIndices(points: Vec3[]): number[] {
 // Removed points get no drone: those drones stay in standby.
 export function removeConflicts(points: Vec3[]): Vec3[] {
   return conflictFreeIndices(points).map((i) => points[i]);
-}
-
-// Every drone needs at least this much line (meters), otherwise neighbours on a line fly too close.
-// A function, not a constant: resample.ts and swarm.ts import each other.
-export function minSpacing(): number {
-  return Math.max(ROOM.minDistH, ROOM.minDistV);
 }
 
 export type DroneAt = { id: string; position: Vec3 };
@@ -162,22 +301,29 @@ export function returnSchedule(flights: Flight[], drones: DroneAt[], delayMs = 2
     .map((f, i) => ({ droneId: f.droneId, target: home.get(f.droneId) ?? f.target, startAt: i * delayMs }));
 }
 
+// How many drones fly a drawing: one per minSpacing of line, never more than `available`.
+// With the full ink of the stage this is exactly stage.droneCount.
+export function dronesForLine(strokes: Stroke[], available: number, stage: Stage = DEFAULT_STAGE): number {
+  const meters = totalLength(strokes) * canvasScale(stage);
+  return Math.max(0, Math.min(available, Math.floor(meters / minSpacing() + 1e-9)));
+}
+
 // The whole chain for one drawing: strokes -> points -> meters -> no conflicts -> drones -> schedule.
 // Drones without a point stay in standby (idle).
 export function planDrawing(
   strokes: Stroke[],
   drones: { id: string }[],
   delayMs = 200,
+  stage: Stage = DEFAULT_STAGE,
 ): { flights: Flight[]; idle: string[]; standby: DroneAt[] } {
-  const homes = standbyPositions(drones.length);
+  const homes = standbyPositions(drones.length, stage);
   const standby = drones.map((d, i) => ({ id: d.id, position: homes[i] }));
 
   // Never more drones than the line can hold at minimum spacing, otherwise #19 would cut holes in it.
-  const meters = totalLength(strokes) * canvasScale();
-  const count = Math.min(drones.length, Math.floor(meters / minSpacing()));
+  const count = dronesForLine(strokes, Math.min(drones.length, stage.droneCount), stage);
 
   const points = resample(strokes, count);
-  const positions = points.map((p) => clampToRoom(canvasToRoom(p)));
+  const positions = points.map((p) => canvasToRoom(p, stage));
   const keep = conflictFreeIndices(positions);
   const targets = keep.map((i) => positions[i]);
   const colors = keep.map((i) => points[i].color);

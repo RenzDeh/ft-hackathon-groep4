@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { standbyPositions } from "./swarm";
+import { DEFAULT_STAGE, reserveCount, standbyPositions, type Stage } from "./swarm";
 import type {
   Drone,
   DroneCommandMessage,
@@ -16,6 +16,8 @@ export interface SwarmDrone {
   readonly id: string;
   readonly name: string;
   readonly type: DroneType;
+  /** Its standby spot on the floor (standbyPositions in swarm.ts). */
+  readonly home: Vec3;
   position: Vec3;
   target: Vec3 | null;
   battery: number; // 0..1
@@ -27,6 +29,8 @@ export interface SwarmDrone {
   setLed(color: string): void;
   stop(): void;
   resetStop(): void;
+  /** Straight onto its standby spot, without flying (a new round starts while it is still on its way home). */
+  park(): void;
   tick(dtSec: number): void;
 }
 
@@ -38,7 +42,7 @@ export type DroneEvent = {
   point?: Vec3 | null;
 };
 
-export const MAX_SPEED = 1; // m/s
+export const MAX_SPEED = 1; // m/s, indoors; the stage can allow more outdoors (SPEED in swarm.ts)
 export const FALL_SPEED = 3; // m/s
 export const LOW_BATTERY = 0.2;
 export const CRITICAL_BATTERY = 0.05;
@@ -64,12 +68,17 @@ export class SimDrone implements SwarmDrone {
   private landing = false;
   private warned = false;
 
+  public position: Vec3;
+
   constructor(
     readonly id: string,
     readonly name: string,
-    public position: Vec3,
+    readonly home: Vec3,
     private onEvent?: (event: DroneEvent) => void,
-  ) {}
+    private maxSpeed = MAX_SPEED,
+  ) {
+    this.position = home;
+  }
 
   private canFly() {
     return (
@@ -108,6 +117,14 @@ export class SimDrone implements SwarmDrone {
     this.stopped = false;
   }
 
+  // Only a healthy drone that is not landing or stopped: it was on its way home.
+  park() {
+    if (this.stopped || this.landing || this.status === "crashed" || this.status === "disconnected") return;
+    this.position = this.home;
+    this.target = null;
+    this.status = "standby";
+  }
+
   // Simulated failure: the drone drops straight down and stays there.
   crash() {
     this.status = "crashed";
@@ -139,7 +156,7 @@ export class SimDrone implements SwarmDrone {
     if (!this.target || this.status !== "flying") return;
     const delta = this.target.map((t, i) => t - this.position[i]) as Vec3;
     const dist = Math.hypot(...delta);
-    const step = MAX_SPEED * dtSec;
+    const step = this.maxSpeed * dtSec;
     if (dist <= Math.max(step, ARRIVED)) {
       this.position = this.target;
       this.target = null;
@@ -160,13 +177,17 @@ export class RealDrone implements SwarmDrone {
   led: string | null = null;
   stopped = false;
 
+  public position: Vec3;
+
   constructor(
     readonly id: string,
     readonly name: string,
-    public position: Vec3,
+    readonly home: Vec3,
     private swarmId: string,
     private send?: (msg: DroneCommandMessage) => void,
-  ) {}
+  ) {
+    this.position = home;
+  }
 
   private command(command: DroneCommandMessage["command"]) {
     this.send?.({ type: "drone_command", swarmId: this.swarmId, droneId: this.id, command });
@@ -198,6 +219,9 @@ export class RealDrone implements SwarmDrone {
     this.stopped = false;
   }
 
+  // Dry run: the real drone never left its spot.
+  park() {}
+
   tick() {}
 
   applyTelemetry(msg: DroneTelemetryMessage) {
@@ -211,17 +235,26 @@ export class RealDrone implements SwarmDrone {
 }
 
 // Turns database rows (or mockDrones) into drones: real -> RealDrone, virtual -> SimDrone.
-// Every drone starts on its standby spot from swarm.ts.
+// Every drone starts on its standby spot of the stage (swarm.ts) and flies at the stage's speed.
 export function createSwarm(
   rows: Drone[],
-  options: { send?: (msg: DroneCommandMessage) => void; onEvent?: (event: DroneEvent) => void } = {},
+  options: { send?: (msg: DroneCommandMessage) => void; onEvent?: (event: DroneEvent) => void; stage?: Stage } = {},
 ): SwarmDrone[] {
-  const homes = standbyPositions(rows.length);
+  const stage = options.stage ?? DEFAULT_STAGE;
+  const homes = standbyPositions(rows.length, stage);
   return rows.map((row, i) =>
     row.type === "real"
       ? new RealDrone(row.id, row.name, homes[i], row.swarm_id, options.send)
-      : new SimDrone(row.id, row.name, homes[i], options.onEvent),
+      : new SimDrone(row.id, row.name, homes[i], options.onEvent, stage.maxSpeed),
   );
+}
+
+// The drones a game uses: every real drone (it only connects, dry run), the drawing drones and their reserves.
+// The rest of the swarm stays out of the game, so the sim shows exactly what the host set up.
+export function gameDrones(rows: Drone[], droneCount: number): Drone[] {
+  const virtual = droneCount + reserveCount(droneCount);
+  let taken = 0;
+  return rows.filter((row) => row.type === "real" || taken++ < virtual);
 }
 
 // ---- Safety: crash, reserve drone, emergency stop, battery check ----

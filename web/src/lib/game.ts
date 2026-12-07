@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { mockWords } from "./mocks";
 import { supabase } from "./supabase";
+import { maxDrawingDrones } from "./swarm";
 import {
   DEMO_SWARM_ID,
   gameSettingsSchema,
@@ -26,7 +27,9 @@ const PLAYER_ID_KEY = "drone-draw:player-id";
 export const defaultSettings: GameSettings = {
   mode: "skribbl",
   swarmId: DEMO_SWARM_ID,
-  droneCount: 50,
+  droneCount: 44,
+  area: "indoor",
+  ceilingHeight: 10,
   rounds: 3,
   drawTimeSeconds: 80,
   chooseTimeSeconds: 15,
@@ -48,8 +51,10 @@ export function clampDroneCount(mode: GameMode, requested: number, swarmSize: nu
 
 export type SettingsCheck = { ok: true; settings: GameSettings } | { ok: false; errors: string[] };
 
+/** swarmSize: the drones that can draw (virtual, without reserves). The play area caps it too (swarm.ts). */
 export function checkSettings(input: Partial<GameSettings>, swarmSize: number): SettingsCheck {
   const merged = { ...defaultSettings, ...input };
+  swarmSize = Math.min(swarmSize, maxDrawingDrones(merged.area, merged.ceilingHeight));
   const parsed = gameSettingsSchema.safeParse({
     ...merged,
     droneCount: clampDroneCount(merged.mode, merged.droneCount, swarmSize),
@@ -267,6 +272,9 @@ function startTurn(state: GameState, drawerId: string, round: number, wordPool: 
     chooseEndsAt,
     droneCount: state.settings.droneCount,
     mode: state.settings.mode,
+    // With droneCount this sets the board size, so the ink on the phone and the drawing in the sim.
+    area: state.settings.area,
+    ceilingHeight: state.settings.ceilingHeight,
   };
   return done(next, [
     { to: "all", message: base },
