@@ -3,36 +3,82 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { parseGameMessage, presenceSchema, type GameMessage, type PresencePlayer } from "./types";
 
-/**
- * Generieke hook voor een Supabase Realtime broadcast-kanaal.
- * Alle berichten gaan als event "msg" met een JSON-payload.
- */
-export function useChannel<T = unknown>(channelName: string | null, onMessage: (msg: T) => void) {
+type ChannelOptions<T> = {
+  parse?: (raw: unknown) => T | null;
+  presence?: PresencePlayer | null;
+};
+
+function readPresence(ch: RealtimeChannel): PresencePlayer[] {
+  const seen = new Map<string, PresencePlayer>();
+  for (const entries of Object.values(ch.presenceState())) {
+    for (const entry of entries) {
+      const result = presenceSchema.safeParse(entry);
+      if (result.success && !seen.has(result.data.id)) seen.set(result.data.id, result.data);
+    }
+  }
+  return [...seen.values()];
+}
+
+export function useChannel<T = GameMessage>(
+  channelName: string | null,
+  onMessage: (msg: T) => void,
+  options: ChannelOptions<T> = {},
+) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const handler = useRef(onMessage);
+  const parser = useRef(options.parse ?? (parseGameMessage as (raw: unknown) => T | null));
   const [connected, setConnected] = useState(false);
+  const [players, setPlayers] = useState<PresencePlayer[]>([]);
+
+  const presenceId = options.presence?.id ?? null;
+  const presenceName = options.presence?.name ?? null;
+  const presenceRole = options.presence?.role ?? null;
 
   useEffect(() => {
     handler.current = onMessage;
   }, [onMessage]);
 
   useEffect(() => {
+    parser.current = options.parse ?? (parseGameMessage as (raw: unknown) => T | null);
+  }, [options.parse]);
+
+  useEffect(() => {
     if (!channelName) return;
-    const ch = supabase().channel(channelName, { config: { broadcast: { self: false } } });
-    ch.on("broadcast", { event: "msg" }, ({ payload }) => handler.current(payload as T));
+    const ch = supabase().channel(channelName, {
+      config: {
+        broadcast: { self: false },
+        presence: { enabled: true, key: presenceId ?? undefined },
+      },
+    });
+    ch.on("broadcast", { event: "msg" }, ({ payload }) => {
+      const msg = parser.current(payload);
+      if (msg) handler.current(msg);
+    });
+    ch.on("presence", { event: "sync" }, () => setPlayers(readPresence(ch)));
     ch.subscribe((status) => setConnected(status === "SUBSCRIBED"));
     channelRef.current = ch;
     return () => {
       setConnected(false);
+      setPlayers([]);
       supabase().removeChannel(ch);
       channelRef.current = null;
     };
-  }, [channelName]);
+  }, [channelName, presenceId]);
+
+  useEffect(() => {
+    const ch = channelRef.current;
+    if (!ch || !connected || !presenceId || !presenceName || !presenceRole) return;
+    ch.track({ id: presenceId, name: presenceName, role: presenceRole });
+  }, [connected, presenceId, presenceName, presenceRole]);
 
   const send = useCallback((msg: T) => {
-    channelRef.current?.send({ type: "broadcast", event: "msg", payload: msg });
+    const ch = channelRef.current;
+    if (!ch) return false;
+    ch.send({ type: "broadcast", event: "msg", payload: msg });
+    return true;
   }, []);
 
-  return { send, connected };
+  return { send, connected, players };
 }
