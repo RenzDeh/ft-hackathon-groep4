@@ -20,7 +20,7 @@
 
 ## Supabase
 
-Voer [supabase/migrations/0001_init.sql](supabase/migrations/0001_init.sql) uit in de SQL editor van je Supabase-project. Dat maakt de tabellen `swarms`, `drones` en `drone_events`.
+Zie [supabase/README.md](supabase/README.md): opzetten, tabellen (swarms, drones, drone-logs, woorden), CSV-formaat en startdata.
 
 ## Web
 
