@@ -121,7 +121,7 @@ Drone 2,virtual,
 
 Omdat de id vast is, kan je die in code, mocks en `bridge/.env` gebruiken zonder eerst een CSV te uploaden. Iedereen test zo met dezelfde 50 drones.
 
-**Woordenlijst**: 55 Engelse woorden (de app is Engelstalig) die makkelijk met lijnen te tekenen zijn, dezelfde stijl als `mockWords` in `web/src/lib/mocks.ts`. Woorden die al bestaan worden overgeslagen, dus je kan de seed opnieuw uitvoeren zonder dubbels. De Nederlandse woorden uit een eerdere versie worden eerst verwijderd.
+**Woordenlijst**: 45 Engelse woorden (de app is Engelstalig), vooral eenvoudige vormen (circle, heart, star, ...) en dingen van een paar lijnen, want de drones vormen maar een beperkt aantal punten; dezelfde stijl als `mockWords` in `web/src/lib/mocks.ts`. Woorden die al bestaan worden overgeslagen, dus je kan de seed opnieuw uitvoeren zonder dubbels. De Nederlandse woorden en de te moeilijke woorden (giraffe, helicopter, ...) uit een eerdere versie worden eerst verwijderd.
 
 ## Wat bewust níet in de database staat
 
