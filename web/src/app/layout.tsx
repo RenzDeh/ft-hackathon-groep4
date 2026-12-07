@@ -22,6 +22,16 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Drone Draw",
   description: "Draw on your phone. A drone swarm draws it in the sky.",
+  applicationName: "Drone Draw",
+  // iPhone: "Add to Home Screen" opens without the browser bar, content runs under the status bar (safe areas).
+  appleWebApp: { capable: true, title: "Drone Draw", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
