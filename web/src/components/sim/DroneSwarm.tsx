@@ -1,9 +1,12 @@
 "use client";
 
+import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { Color, CylinderGeometry, Object3D, SphereGeometry, Vector3, type InstancedMesh } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Drone, Vec3 } from "@/lib/types";
+import type { SwarmDrone } from "@/lib/drone";
+import type { Vec3 } from "@/lib/types";
+import type { FlightController } from "./flight";
 import { toScene } from "./room";
 import type { SimColors } from "./sim-colors";
 
@@ -15,6 +18,10 @@ const HOVER_HEIGHT = 0.03;
 const LED_RADIUS = 0.045;
 /** Where a drone's label sits, above the drone. */
 const LABEL_HEIGHT = 0.25;
+/** A crashed drone falls (SimDrone in lib/drone.ts) and lies tilted on the floor. */
+const CRASH_TILT = 0.5;
+/** A long frame (another tab, a debugger) never makes the drones jump further than this. */
+const MAX_FRAME_SEC = 0.1;
 
 /** A drone seen from above: a centre with four rotors (the design system's drone icon, in 3D). */
 function createFrameGeometry() {
@@ -34,26 +41,66 @@ function createFrameGeometry() {
   return geometry;
 }
 
+/** Scratch object, reused every frame. */
+const dummy = new Object3D();
+
+/** One Color per hex, so a frame never allocates. */
+const colorCache = new Map<string, Color>();
+function palette(hex: string) {
+  let color = colorCache.get(hex);
+  if (!color) {
+    color = new Color(hex);
+    colorCache.set(hex, color);
+  }
+  return color;
+}
+
+export type SwarmCounts = { flying: number; crashed: number };
+
 type DroneSwarmProps = {
-  drones: Drone[];
-  /** Position per drone, in room coordinates (y up), same order as `drones`. */
-  positions: Vec3[];
+  swarm: SwarmDrone[];
+  controller: FlightController;
   colors: SimColors;
-  /** Filled with one label point per real drone, in the order of the real drones in `drones`. */
-  labelAnchorsRef?: RefObject<Vector3[]>;
+  /** No flying: a drone is shown at its target right away, a crashed one on the floor. */
+  reducedMotion: boolean;
+  /** The drones with a label, in the order of the labels in the DOM. */
+  labelIds: string[];
+  /** Filled every frame with one label point per id in `labelIds`. */
+  labelAnchorsRef: RefObject<Vector3[]>;
+  /** Called when the number of flying or crashed drones changes, never every frame. */
+  onCounts?: (counts: SwarmCounts) => void;
 };
 
 /**
  * The swarm in two InstancedMeshes: the dark frames and the glowing LEDs on
- * top, two draw calls for the whole swarm. Matrices and colors are written
- * straight into the GPU buffers, so a change never re-renders 50 React
- * components. LED colors are per drone (setLed later).
+ * top, two draw calls for the whole swarm. Every frame the flight plan gives
+ * out its commands, the drones move, and matrices and LED colors go straight
+ * into the GPU buffers: no React state per frame, so 50 drones stay smooth.
  */
-export function DroneSwarm({ drones, positions, colors, labelAnchorsRef }: DroneSwarmProps) {
+export function DroneSwarm({
+  swarm,
+  controller,
+  colors,
+  reducedMotion,
+  labelIds,
+  labelAnchorsRef,
+  onCounts,
+}: DroneSwarmProps) {
   const frames = useRef<InstancedMesh>(null);
   const leds = useRef<InstancedMesh>(null);
   const frameGeometry = useMemo(() => createFrameGeometry(), []);
   const ledGeometry = useMemo(() => new SphereGeometry(LED_RADIUS, 16, 12), []);
+  /** Drone index -> place of its label in `labelIds`. */
+  const labelSlot = useMemo(() => {
+    const slot = new Map(labelIds.map((id, k) => [id, k]));
+    const result = new Map<number, number>();
+    swarm.forEach((d, i) => {
+      const k = slot.get(d.id);
+      if (k !== undefined) result.set(i, k);
+    });
+    return result;
+  }, [swarm, labelIds]);
+  const counts = useRef<SwarmCounts>({ flying: -1, crashed: -1 });
 
   useLayoutEffect(
     () => () => {
@@ -64,45 +111,80 @@ export function DroneSwarm({ drones, positions, colors, labelAnchorsRef }: Drone
   );
 
   useLayoutEffect(() => {
+    labelAnchorsRef.current = labelIds.map(() => new Vector3());
+  }, [labelIds, labelAnchorsRef]);
+
+  useFrame((_, delta) => {
     const frameMesh = frames.current;
     const ledMesh = leds.current;
     if (!frameMesh || !ledMesh) return;
-    const dummy = new Object3D();
-    const virtual = new Color(colors.virtual);
-    const real = new Color(colors.real);
-    const anchors: Vector3[] = [];
+    const dt = Math.min(delta, MAX_FRAME_SEC);
 
-    drones.forEach((drone, i) => {
-      const [x, y, z] = toScene(positions[i] ?? [0, 0, 0]);
+    controller.update(performance.now());
+    let flying = 0;
+    let crashed = 0;
+
+    swarm.forEach((drone, i) => {
+      drone.tick(dt);
+      let position: Vec3 = drone.position;
+      let tilt = 0;
+
+      if (drone.status === "crashed") {
+        crashed++;
+        // Reduced motion: no fall, the drone is shown on the floor right away.
+        if (reducedMotion) position = [drone.position[0], 0, drone.position[2]];
+        if (position[1] <= 0) tilt = CRASH_TILT;
+      } else {
+        if (drone.status === "flying") flying++;
+        // Reduced motion: no flying, the drone is shown where it goes.
+        if (reducedMotion && drone.target) position = drone.target;
+      }
+
+      const [x, y, z] = toScene(position);
       dummy.position.set(x, y + HOVER_HEIGHT, z);
+      dummy.rotation.set(0, 0, tilt);
       dummy.updateMatrix();
       frameMesh.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(x, y + HOVER_HEIGHT + 0.03, z);
+      dummy.position.y += 0.03;
       dummy.updateMatrix();
       ledMesh.setMatrixAt(i, dummy.matrix);
-      ledMesh.setColorAt(i, drone.type === "real" ? real : virtual);
+      ledMesh.setColorAt(i, palette(ledColor(drone, colors)));
 
-      if (drone.type === "real") anchors.push(new Vector3(x, y + LABEL_HEIGHT, z));
+      const slot = labelSlot.get(i);
+      if (slot !== undefined) labelAnchorsRef.current[slot]?.set(x, y + LABEL_HEIGHT, z);
     });
 
-    for (const mesh of [frameMesh, ledMesh]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
-    }
-    if (labelAnchorsRef) labelAnchorsRef.current = anchors;
-  }, [drones, positions, colors, labelAnchorsRef]);
+    frameMesh.instanceMatrix.needsUpdate = true;
+    ledMesh.instanceMatrix.needsUpdate = true;
+    if (ledMesh.instanceColor) ledMesh.instanceColor.needsUpdate = true;
 
-  // Remount when the swarm size changes: an InstancedMesh has a fixed count.
+    if (flying !== counts.current.flying || crashed !== counts.current.crashed) {
+      counts.current = { flying, crashed };
+      onCounts?.(counts.current);
+    }
+  });
+
+  // Remount when the swarm changes: an InstancedMesh has a fixed count.
+  // No frustum culling: the drones move, a bounding sphere would go stale.
   return (
-    <group key={drones.length}>
-      <instancedMesh ref={frames} args={[frameGeometry, undefined, drones.length]} castShadow>
+    <group key={swarm.length}>
+      <instancedMesh ref={frames} args={[frameGeometry, undefined, swarm.length]} castShadow frustumCulled={false}>
         <meshStandardMaterial color={colors.ink} roughness={0.6} />
       </instancedMesh>
-      <instancedMesh ref={leds} args={[ledGeometry, undefined, drones.length]}>
+      <instancedMesh ref={leds} args={[ledGeometry, undefined, swarm.length]} frustumCulled={false}>
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
     </group>
   );
+}
+
+/**
+ * The LED: the colour of its line while a drone flies the drawing, its swarm
+ * colour on the ground (virtual cyan, real lime), off when it crashed.
+ */
+function ledColor(drone: SwarmDrone, colors: SimColors) {
+  if (drone.status === "crashed") return colors.dark;
+  if (drone.status === "flying" && drone.led) return drone.led;
+  return drone.type === "real" ? colors.real : colors.virtual;
 }

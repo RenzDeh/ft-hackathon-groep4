@@ -10,13 +10,16 @@ type SimToolbarProps = {
   droneCount: number;
   virtualCount: number;
   realCount: number;
-  /** True while the drones fly a drawing, false while they wait on standby. */
-  flying: boolean;
+  /** Drones in the air: flying out, holding their point or flying back. */
+  flyingCount: number;
+  crashedCount: number;
   /** Show how to move the camera. */
   interactive: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   panelId: string;
+  /** Extra buttons before Settings, e.g. the demo controls of the preview. */
+  actions?: ReactNode;
 };
 
 /**
@@ -28,11 +31,13 @@ export function SimToolbar({
   droneCount,
   virtualCount,
   realCount,
-  flying,
+  flyingCount,
+  crashedCount,
   interactive,
   open,
   onOpenChange,
   panelId,
+  actions,
 }: SimToolbarProps) {
   const dot = host ? "size-4" : "size-3";
 
@@ -46,15 +51,23 @@ export function SimToolbar({
   }, [open, onOpenChange]);
 
   return (
-    <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface-raised py-2 pr-2 pl-4 text-ink">
+    // relative z-10: a dropdown of `actions` opens under the toolbar, over the 3D view.
+    // On a narrow screen the buttons wrap to a second row, so the counts keep their room.
+    <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface-raised py-2 pr-2 pl-4 text-ink">
       <ul
         className={cn(
-          "flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1",
+          "flex min-w-44 flex-1 flex-wrap items-center gap-x-4 gap-y-1",
           host ? "text-body-lg" : "text-label",
         )}
       >
         <li className="text-ink-muted">
-          {droneCount} drones{flying ? "" : " on standby"}
+          {flyingCount > 0 ? (
+            <>
+              <span className="font-mono text-ink tabular-nums">{flyingCount}</span> of {droneCount} drones flying
+            </>
+          ) : (
+            `${droneCount - crashedCount} drones on standby`
+          )}
         </li>
         <li className="flex items-center gap-2">
           <span className={cn(dot, "shrink-0 rounded-pill bg-accent")} />
@@ -64,21 +77,30 @@ export function SimToolbar({
           <span className={cn(dot, "shrink-0 rounded-pill bg-brand")} />
           Real <span className="font-mono text-ink-muted">{realCount}</span>
         </li>
+        {crashedCount > 0 && (
+          <li className="flex items-center gap-2 text-danger">
+            <span className={cn(dot, "shrink-0 rounded-pill bg-danger")} />
+            Crashed <span className="font-mono">{crashedCount}</span>
+          </li>
+        )}
       </ul>
       {interactive && (
         <p className={cn("hidden shrink-0 text-ink-muted @3xl:block", host ? "text-body-lg" : "text-body")}>
           Drag to orbit · scroll or pinch to zoom
         </p>
       )}
-      <AdminButton
-        variant={open ? "secondary" : "ghost"}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => onOpenChange(!open)}
-        className={cn("shrink-0", host && "text-body-lg")}
-      >
-        {open ? "Close settings" : "Settings"}
-      </AdminButton>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {actions}
+        <AdminButton
+          variant={open ? "secondary" : "ghost"}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => onOpenChange(!open)}
+          className={cn("shrink-0", host && "text-body-lg")}
+        >
+          {open ? "Close settings" : "Settings"}
+        </AdminButton>
+      </div>
     </div>
   );
 }

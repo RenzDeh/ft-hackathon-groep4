@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { SwarmSim } from "@/components/sim/SwarmSim";
-import { mockDrones } from "@/lib/mocks";
+import { SimDemo } from "./SimDemo";
 
 export const metadata: Metadata = {
   title: "Sim preview · Drone Draw",
@@ -12,10 +11,10 @@ export const metadata: Metadata = {
  */
 export default function SimPreviewPage() {
   return (
-    // The sim fills the whole screen: only its toolbar (counts and the View button) sits above it.
+    // The sim fills the whole screen; the demo controls sit behind a button in its toolbar.
     <main className="h-dvh">
       <h1 className="sr-only">Sim preview with the mock swarm</h1>
-      <SwarmSim drones={mockDrones} />
+      <SimDemo />
     </main>
   );
 }
