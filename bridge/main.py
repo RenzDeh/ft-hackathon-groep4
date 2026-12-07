@@ -4,6 +4,9 @@ import asyncio
 import logging
 import os
 import re
+import sys
+import threading
+import time
 import warnings
 
 from dotenv import load_dotenv
@@ -21,6 +24,9 @@ DRONE_URI = os.getenv("DRONE_URI")  # overrides the uri from the database for th
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 TELEMETRY_SECONDS = 0.3  # live, only over Realtime: never in the database
 LOW_BATTERY_V = 3.3  # about 20% for a Crazyflie, same as LOW_BATTERY in web/src/lib/drone.ts
+RECONNECT_SECONDS = 3  # wait between two reconnect attempts
+CONNECT_TIMEOUT = 10  # cflib can hang when the drone is gone: give up after this and try again later
+MOCK_DROP_SECONDS = float(os.getenv("MOCK_DROP_SECONDS", "0"))  # mock: drop the connection every N s (0 = off)
 
 
 def make_drones(rows: list[dict]) -> dict[str, Drone]:
@@ -53,10 +59,15 @@ def handle_message(drones: dict[str, Drone], msg: dict) -> tuple[Drone, str] | N
     if msg.get("type") != "drone_command" or msg.get("swarmId") != SWARM_ID:
         return None
     drone = drones.get(msg.get("droneId"))
-    if not drone or not isinstance(msg.get("command"), dict):
+    # After an emergency stop every command is ignored until the bridge restarts.
+    if not drone or drone.stopped or not isinstance(msg.get("command"), dict):
         return None
     line = run_command(drone, msg["command"])
     return (drone, line) if line else None
+
+
+def is_emergency_stop(msg: dict) -> bool:
+    return msg.get("type") == "emergency_stop" and msg.get("swarmId") == SWARM_ID
 
 
 def telemetry_message(drone: Drone) -> dict:
@@ -108,11 +119,17 @@ async def main():
     for drone in drones.values():
         try:
             drone.connect()
-        except Exception as error:  # noqa: BLE001 - the bridge keeps running, telemetry says disconnected
-            print(f"{drone.name} not connected: {str(error).strip().splitlines()[0]}", flush=True)
+        except Exception as error:  # noqa: BLE001 - the bridge keeps running and reconnects
+            print(f"{drone.name} not connected: {first_line(error)}", flush=True)
 
-    async def log(drone: Drone, level: str, type_: str, message: str, data: dict | None = None):
-        row = {"swarm_id": SWARM_ID, "drone_id": drone.drone_id, "level": level, "type": type_, "message": message}
+    async def log(drone: Drone | None, level: str, type_: str, message: str, data: dict | None = None):
+        row = {
+            "swarm_id": SWARM_ID,
+            "drone_id": drone.drone_id if drone else None,
+            "level": level,
+            "type": type_,
+            "message": message,
+        }
         if data:
             row["data"] = data
         try:
@@ -120,34 +137,94 @@ async def main():
         except Exception as error:  # noqa: BLE001 - a failed log must not stop the bridge
             print(f"drone_logs insert failed: {error}", flush=True)
 
-    async def log_command(drone: Drone, line: str):
-        await log(drone, "info", "command", line)
-
     loop = asyncio.get_running_loop()
 
     def on_msg(payload):
-        handled = handle_message(drones, payload.get("payload", {}))
+        msg = payload.get("payload", {})
+        if is_emergency_stop(msg):
+            for drone in drones.values():
+                if not drone.stopped:
+                    line = drone.emergency_stop()
+                    loop.create_task(log(drone, "error", "emergency_stop", f"{line} (bridge)"))
+            return
+        handled = handle_message(drones, msg)
         if handled:
-            loop.create_task(log_command(*handled))
+            loop.create_task(log(handled[0], "info", "command", handled[1]))
 
     channel = client.channel(f"swarm:{SWARM_ID}", {"config": {"broadcast": {"self": False}}})
     channel.on_broadcast("msg", on_msg)
     await channel.subscribe()
     print(f"Bridge online ({MODE}) on swarm:{SWARM_ID}, {len(drones)} real drone(s). Ctrl+C to stop.", flush=True)
+    if MODE == "mock":
+        start_mock_drop_keys(drones, loop)
 
     tracker = EventTracker()
+    reconnecting: set[str] = set()
+    next_try: dict[str, float] = {}
+    next_drop = time.time() + MOCK_DROP_SECONDS
+
+    async def reconnect(drone: Drone):
+        """One attempt in a thread, so the telemetry for other drones keeps going while cflib connects."""
+        print(f"{drone.name}: reconnecting ...", flush=True)
+        try:
+            await asyncio.wait_for(asyncio.to_thread(drone.reconnect), CONNECT_TIMEOUT)
+        except Exception as error:  # noqa: BLE001 - try again in a few seconds
+            print(f"{drone.name}: reconnect failed ({first_line(error) or 'timeout'})", flush=True)
+        finally:
+            reconnecting.discard(drone.drone_id)
+            next_try[drone.drone_id] = time.time() + RECONNECT_SECONDS
+
     try:
         while True:
+            if MODE == "mock" and MOCK_DROP_SECONDS > 0 and time.time() > next_drop:
+                next_drop = time.time() + MOCK_DROP_SECONDS
+                for drone in drones.values():
+                    if isinstance(drone, MockRealDrone):
+                        drone.drop()
             for drone in drones.values():
                 msg = telemetry_message(drone)
                 await channel.send_broadcast("msg", msg)
                 for level, type_, message in tracker.events(drone, msg):
                     print(message, flush=True)
                     await log(drone, level, type_, message, {"battery": msg.get("battery")})
+                # Connection gone: try again, one attempt at a time, every few seconds.
+                gone = not drone.is_connected()
+                if gone and drone.drone_id not in reconnecting and time.time() >= next_try.get(drone.drone_id, 0):
+                    reconnecting.add(drone.drone_id)
+                    loop.create_task(reconnect(drone))
             await asyncio.sleep(TELEMETRY_SECONDS)
     finally:
+        # Ctrl+C: close the drone link and leave a trace in the logs.
         for drone in drones.values():
             drone.close()
+            try:
+                await asyncio.wait_for(log(drone, "info", "disconnected", f"{drone.name} disconnected (bridge stopped)"), 3)
+            except Exception:  # noqa: BLE001 - shutting down anyway
+                pass
+        try:
+            await asyncio.wait_for(channel.unsubscribe(), 3)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def first_line(error: Exception) -> str:
+    return (str(error).strip().splitlines() or [""])[0]
+
+
+def start_mock_drop_keys(drones: dict[str, Drone], loop: asyncio.AbstractEventLoop):
+    """Mock only: type d + Enter in the terminal to drop the connection and watch the reconnect."""
+    if not sys.stdin or not sys.stdin.isatty():
+        return
+    print("Mock: type d + Enter to simulate a lost connection.", flush=True)
+
+    def read_keys():
+        for line in sys.stdin:
+            if line.strip().lower() == "d":
+                for drone in drones.values():
+                    if isinstance(drone, MockRealDrone):
+                        loop.call_soon_threadsafe(drone.drop)
+
+    threading.Thread(target=read_keys, daemon=True).start()
 
 
 if __name__ == "__main__":

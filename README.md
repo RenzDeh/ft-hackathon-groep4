@@ -81,6 +81,10 @@ De bridge luistert op `swarm:{SWARM_ID}` en voert `drone_command`-berichten voor
 
 Elke 0,3 s stuurt de bridge `drone_telemetry` op hetzelfde kanaal: status, batterij **in volt** (3,0 V leeg, 4,2 V vol) en signaal. Telemetrie gaat nooit in de database; enkel `connected`, `disconnected` en `low_battery` (onder 3,3 V) komen in `drone_logs`, en alleen als ze veranderen.
 
+- **Auto-reconnect:** valt de verbinding weg (kabel los, drone uit), dan probeert de bridge elke 3 s opnieuw tot het lukt. In mock-modus test je dat met `d` + Enter in de terminal, of met `MOCK_DROP_SECONDS`
+- **Noodstop:** bij `emergency_stop` op het kanaal print de bridge `[DRY RUN] … EMERGENCY STOP`, logt `emergency_stop` (`error`) en negeert alle commando's tot een herstart
+- **Ctrl+C:** sluit de verbinding met de drone netjes af
+
 - `MODE=mock` (standaard): nep-drone, geen hardware nodig
 - `MODE=real`: verbindt echt met de Crazyflie via `DRONE_URI` (of het adres uit de tabel `drones`)
 
