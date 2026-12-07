@@ -1,11 +1,8 @@
-import { canvasScale, ROOM } from "./swarm";
+import { canvasScale, minSpacing } from "./swarm";
 import type { Point, Stroke } from "./types";
 
 // One point per drone, still on the canvas (0..1). canvasToRoom in swarm.ts turns it into meters.
 export type ResampledPoint = Point & { color: string };
-
-// Every drone needs at least this much line (meters), otherwise they fly too close together.
-export const MIN_INK_PER_DRONE_M = Math.max(ROOM.minDistH, ROOM.minDistV);
 
 function distance(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -73,7 +70,7 @@ export function resample(strokes: Stroke[], n: number): ResampledPoint[] {
 // How much line (canvas units) the drones can show. canvasScale converts meters to canvas units.
 export function maxInkLength(droneCount: number, metersPerUnit = canvasScale()): number {
   if (droneCount <= 0 || metersPerUnit <= 0) return 0;
-  return (droneCount * MIN_INK_PER_DRONE_M) / metersPerUnit;
+  return (droneCount * minSpacing()) / metersPerUnit;
 }
 
 // For the ink bar on the drawing screen: 1 = nothing drawn, 0 = full.
