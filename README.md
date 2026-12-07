@@ -66,6 +66,8 @@ npm install
 npm run dev
 ```
 
+`npm run dev` start op het IP van je laptop (bv. `http://192.168.1.20:3000`, het staat in de terminal) in plaats van op localhost, zodat een gsm op hetzelfde wifi kan verbinden. Open de app dus via dat IP, ook op de laptop zelf. Staat er een verkeerd IP (VPN, WSL), start dan met `HOST_IP=<ip> npm run dev`. Kan de gsm niet verbinden, sta Node.js dan toe in de Windows Firewall voor privénetwerken. `npm run dev:local` start gewoon op localhost.
+
 ### Installeren als app (PWA)
 
 De app is installeerbaar via `web/src/app/manifest.ts` (iconen in `web/public/icons/` en `web/public/apple-touch-icon.png`). Installeren werkt alleen over HTTPS: op de Vercel-URL, of lokaal met `npx next dev --experimental-https` of een ngrok-tunnel.
