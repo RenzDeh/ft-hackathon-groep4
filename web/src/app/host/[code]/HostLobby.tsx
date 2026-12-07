@@ -18,13 +18,16 @@ import {
   ROUND_END_SECONDS,
   addPlayer,
   createGame,
+  endRound,
   handleMessage,
   joinPath,
   joinUrl,
   loadWordPool,
   nextTurn,
+  sortedScores,
   startGame,
   tick,
+  wordHint,
   type Step,
 } from "@/lib/game";
 import { writeDroneLog } from "@/lib/drone";
@@ -41,6 +44,49 @@ const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.e
 const TICK_MS = 500;
 /** The longest the next turn waits for the drones to fly back to standby. */
 const RETURN_TIMEOUT_MS = 30_000;
+/** How long a drawer may be gone (a reload takes a few seconds) before their turn ends. */
+const DRAWER_GRACE_MS = 10_000;
+
+/**
+ * What a phone that (re)connects mid-game needs to land in the current phase, in the order the game sent it.
+ * Phones ignore what they already know, so sending it on every reconnect is safe. The word only goes to the drawer.
+ */
+function catchUpMessages(game: GameState, view: PhoneRound | null, playerId: string): GameMessage[] {
+  if (game.phase === "lobby" || !game.drawerId) return [];
+  const drawerId = game.drawerId;
+  const drawer = playerId === drawerId;
+  const scores = sortedScores(game.scores);
+  const messages: GameMessage[] = [
+    {
+      type: "start_round",
+      round: game.round,
+      totalRounds: game.settings.rounds,
+      drawerId,
+      chooseEndsAt: game.chooseEndsAt ?? Date.now(),
+      droneCount: game.settings.droneCount,
+      ...(drawer && game.phase === "choosing_word" ? { wordOptions: game.wordOptions } : {}),
+    },
+  ];
+  if (game.phase === "drawing" && game.word && game.drawEndsAt !== null) {
+    messages.push({ type: "word_chosen", drawerId, hint: wordHint(game.word), drawEndsAt: game.drawEndsAt });
+    if (drawer) messages.push({ type: "word_chosen", drawerId, word: game.word });
+    if (game.drawingDone) messages.push({ type: "drawing_done", drawerId });
+  }
+  for (const id of game.correctGuessers) {
+    messages.push({ type: "correct_guess", playerId: id, points: view?.gains[id] ?? 0, scores });
+  }
+  if (game.phase === "round_end" || game.phase === "game_over") {
+    messages.push({
+      type: "round_end",
+      round: game.round,
+      word: game.word ?? "",
+      reason: view?.endReason ?? "time_up",
+      scores,
+      gameOver: game.phase === "game_over",
+    });
+  }
+  return messages;
+}
 
 function noopSubscribe() {
   return () => {};
@@ -139,8 +185,13 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   }, []);
 
   const onLinkChange = useCallback((playerId: string, sendTo: SendToPlayer | null) => {
-    if (sendTo) linksRef.current.set(playerId, sendTo);
-    else linksRef.current.delete(playerId);
+    if (sendTo) {
+      linksRef.current.set(playerId, sendTo);
+      // A phone that (re)connects mid-game gets the current turn, so a reload lands back in the same phase.
+      for (const msg of catchUpMessages(gameRef.current, viewRef.current, playerId)) sendTo(msg);
+    } else {
+      linksRef.current.delete(playerId);
+    }
     setOnlineIds((ids) => {
       const has = ids.includes(playerId);
       if (sendTo && !has) return [...ids, playerId];
@@ -277,6 +328,15 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     game.word,
   ]);
 
+  // The drawer's phone is gone (closed, crashed, out of range): wait a little for a reload, then end the turn
+  // with drawer_left and carry on with the next drawer. Without Supabase nobody is ever online, so not then.
+  const drawerAway = REALTIME_READY && inTurn && !drawerOnline && !stopped;
+  useEffect(() => {
+    if (!drawerAway) return;
+    const timer = setTimeout(() => dispatch((state) => endRound(state, "drawer_left")), DRAWER_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [drawerAway, turn, dispatch]);
+
   // Timers: pick a word for the drawer when time is up, end the drawing when time is up.
   useEffect(() => {
     if (!inTurn) return;
@@ -346,6 +406,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
           room={{ open: room.open, progress: room.progress, href: roomPath(code) }}
           stopped={stopped}
           returnNotice={returnNotice}
+          drawerAway={drawerAway}
           onEmergencyStop={stopEverything}
           onContinue={continueAfterStop}
           badge={<ConnectionBadge connected={connected} />}
@@ -494,8 +555,12 @@ function StartButton({ missing, starting, onStart }: { missing: number; starting
 }
 
 function ConnectionBadge({ connected }: { connected: boolean }) {
+  // Once connected, losing it is a reconnect, not a first connect: say so.
+  const [wasConnected, setWasConnected] = useState(false);
+  if (connected && !wasConnected) setWasConnected(true);
   if (!REALTIME_READY) return <StatusBadge tone="danger">No connection</StatusBadge>;
-  return connected ? <StatusBadge tone="success">Live</StatusBadge> : <StatusBadge>Connecting…</StatusBadge>;
+  if (connected) return <StatusBadge tone="success">Connected</StatusBadge>;
+  return wasConnected ? <StatusBadge tone="warning">Reconnecting…</StatusBadge> : <StatusBadge>Connecting…</StatusBadge>;
 }
 
 function SettingChip({ children }: { children: ReactNode }) {

@@ -38,22 +38,25 @@ export function GameLayout({
       className={cn(
         "mx-auto grid h-dvh w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-2 overflow-hidden overscroll-none px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-4 lg:px-6 lg:py-6",
         projector && "max-w-none xl:grid-cols-[320px_minmax(0,1fr)_400px] 2xl:grid-cols-[360px_minmax(0,1fr)_460px]",
+        // Phone on its side: canvas left at full height, everything else in a column on the right.
+        "short:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] short:grid-rows-[auto_auto_minmax(0,1fr)_auto] short:pr-[max(0.5rem,env(safe-area-inset-right))] short:pl-[max(0.5rem,env(safe-area-inset-left))]",
       )}>
-      <div className="lg:col-start-2 lg:row-start-1">{topBar}</div>
+      <div className="lg:col-start-2 lg:row-start-1 short:col-start-2 short:row-start-1">{topBar}</div>
 
-      <div className="flex min-h-0 flex-col items-center gap-2 sm:gap-3 lg:col-start-2 lg:row-start-2">
+      <div className="flex min-h-0 flex-col items-center gap-2 sm:gap-3 lg:col-start-2 lg:row-start-2 short:contents">
         <div
           className={cn(
             "w-full max-w-[min(100%,calc((100dvh-24rem)*4/3))] min-w-[min(100%,18rem)] lg:max-w-[min(100%,calc((100dvh-15rem)*4/3))]",
+            "short:col-start-1 short:row-span-4 short:row-start-1 short:min-w-0 short:max-w-[min(100%,calc((100dvh-1.5rem)*4/3))] short:self-center short:justify-self-center",
             projector && "lg:h-full lg:max-w-none",
           )}
         >
           {canvas}
         </div>
-        {tools}
+        {tools && <div className="contents short:col-start-2 short:row-start-2 short:block">{tools}</div>}
       </div>
 
-      <div className="grid min-h-0 grid-cols-2 gap-2 sm:gap-3 lg:contents">
+      <div className="grid min-h-0 grid-cols-2 gap-2 sm:gap-3 lg:contents short:col-start-2 short:row-start-3">
         <aside
           aria-label="Players"
           className="min-h-0 overflow-y-auto overscroll-contain rounded-lg border-3 border-ink bg-paper p-2 text-ink lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:p-3"
@@ -68,7 +71,7 @@ export function GameLayout({
         </aside>
       </div>
 
-      {footer && <div className="lg:col-start-2 lg:row-start-3">{footer}</div>}
+      {footer && <div className="lg:col-start-2 lg:row-start-3 short:col-start-2 short:row-start-4">{footer}</div>}
       {overlay}
     </main>
   );
