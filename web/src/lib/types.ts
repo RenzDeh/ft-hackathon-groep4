@@ -1,0 +1,252 @@
+import { z } from "zod";
+
+export const DEMO_SWARM_ID = "00000000-0000-0000-0000-000000000001";
+
+export const channels = {
+  game: (code: string) => `game:${code}`,
+  host: (code: string) => `game:${code}:host`,
+  player: (code: string, playerId: string) => `game:${code}:player:${playerId}`,
+  swarm: (swarmId: string) => `swarm:${swarmId}`,
+};
+
+export const gameModeSchema = z.enum(["skribbl", "repeat", "live_follow"]);
+export type GameMode = z.infer<typeof gameModeSchema>;
+
+export const gamePhaseSchema = z.enum(["lobby", "choosing_word", "drawing", "round_end", "game_over"]);
+export type GamePhase = z.infer<typeof gamePhaseSchema>;
+
+export const gameSettingsSchema = z.object({
+  mode: gameModeSchema,
+  swarmId: z.string().uuid(),
+  droneCount: z.number().int().min(1).max(100),
+  rounds: z.number().int().min(1).max(10),
+  drawTimeSeconds: z.number().int().min(20).max(240),
+  chooseTimeSeconds: z.number().int().min(5).max(60),
+});
+export type GameSettings = z.infer<typeof gameSettingsSchema>;
+
+export const playerSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(20),
+});
+export type Player = z.infer<typeof playerSchema>;
+
+export const presenceSchema = playerSchema.extend({
+  role: z.enum(["host", "player"]),
+});
+export type PresencePlayer = z.infer<typeof presenceSchema>;
+
+export const scoreSchema = z.object({
+  playerId: z.string().min(1),
+  score: z.number().int().min(0),
+});
+export type Score = z.infer<typeof scoreSchema>;
+
+export const pointSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+});
+export type Point = z.infer<typeof pointSchema>;
+
+export const strokeSchema = z.object({
+  id: z.string().min(1),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  points: z.array(pointSchema),
+});
+export type Stroke = z.infer<typeof strokeSchema>;
+
+export const vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
+export type Vec3 = z.infer<typeof vec3Schema>;
+
+export const droneTypeSchema = z.enum(["virtual", "real"]);
+export type DroneType = z.infer<typeof droneTypeSchema>;
+
+export const swarmSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+  bridge_id: z.string().nullable(),
+  created_at: z.string(),
+});
+export type Swarm = z.infer<typeof swarmSchema>;
+
+export const droneSchema = z.object({
+  id: z.string().uuid(),
+  swarm_id: z.string().uuid(),
+  name: z.string().min(1),
+  type: droneTypeSchema,
+  uri: z.string().nullable(),
+  created_at: z.string(),
+});
+export type Drone = z.infer<typeof droneSchema>;
+
+export const droneLogLevelSchema = z.enum(["info", "warn", "error"]);
+export const droneLogTypeSchema = z.enum([
+  "connected",
+  "disconnected",
+  "low_battery",
+  "crash",
+  "takeover",
+  "emergency_stop",
+  "command",
+]);
+
+export const droneLogSchema = z.object({
+  id: z.number().int(),
+  swarm_id: z.string().uuid(),
+  drone_id: z.string().uuid().nullable(),
+  level: droneLogLevelSchema,
+  type: z.union([droneLogTypeSchema, z.string()]),
+  message: z.string().nullable(),
+  data: z.record(z.string(), z.unknown()).nullable(),
+  created_at: z.string(),
+});
+export type DroneLog = z.infer<typeof droneLogSchema>;
+
+export const droneStatusSchema = z.enum(["standby", "flying", "landed", "crashed", "disconnected"]);
+export type DroneStatus = z.infer<typeof droneStatusSchema>;
+
+export const playerJoinSchema = z.object({
+  type: z.literal("player_join"),
+  player: playerSchema,
+});
+
+export const startRoundSchema = z.object({
+  type: z.literal("start_round"),
+  round: z.number().int().min(1),
+  totalRounds: z.number().int().min(1),
+  drawerId: z.string().min(1),
+  chooseEndsAt: z.number(),
+  wordOptions: z.array(z.string()).length(3).optional(),
+});
+
+export const wordChosenByDrawerSchema = z.object({
+  type: z.literal("word_chosen"),
+  drawerId: z.string().min(1),
+  word: z.string().min(1),
+});
+
+export const wordChosenPublicSchema = z.object({
+  type: z.literal("word_chosen"),
+  drawerId: z.string().min(1),
+  hint: z.string(),
+  drawEndsAt: z.number(),
+});
+
+export const wordChosenSchema = z.union([wordChosenByDrawerSchema, wordChosenPublicSchema]);
+
+export const strokeMessageSchema = z.object({
+  type: z.literal("stroke"),
+  drawerId: z.string().min(1),
+  strokeId: z.string().min(1),
+  color: strokeSchema.shape.color,
+  points: z.array(pointSchema).min(1).max(200),
+  done: z.boolean(),
+});
+
+export const guessSchema = z.object({
+  type: z.literal("guess"),
+  playerId: z.string().min(1),
+  text: z.string().trim().min(1).max(50),
+  verdict: z.enum(["wrong", "close"]).optional(),
+});
+
+export const correctGuessSchema = z.object({
+  type: z.literal("correct_guess"),
+  playerId: z.string().min(1),
+  points: z.number().int().min(0),
+  scores: z.array(scoreSchema),
+});
+
+export const roundEndSchema = z.object({
+  type: z.literal("round_end"),
+  round: z.number().int().min(1),
+  word: z.string(),
+  reason: z.enum(["time_up", "all_guessed", "drawer_left", "emergency_stop"]),
+  scores: z.array(scoreSchema),
+  gameOver: z.boolean(),
+});
+
+export const droneCommandSchema = z.object({
+  type: z.literal("drone_command"),
+  swarmId: z.string().uuid(),
+  droneId: z.string().uuid(),
+  command: z.discriminatedUnion("name", [
+    z.object({ name: z.literal("goTo"), position: vec3Schema }),
+    z.object({ name: z.literal("land") }),
+    z.object({ name: z.literal("setLed"), color: strokeSchema.shape.color }),
+  ]),
+});
+
+export const droneTelemetrySchema = z.object({
+  type: z.literal("drone_telemetry"),
+  swarmId: z.string().uuid(),
+  droneId: z.string().uuid(),
+  status: droneStatusSchema,
+  position: vec3Schema,
+  battery: z.number().min(0),
+  rssi: z.number().optional(),
+});
+
+export const emergencyStopSchema = z.object({
+  type: z.literal("emergency_stop"),
+  swarmId: z.string().uuid(),
+  reason: z.string().optional(),
+});
+
+export const gameMessageSchema = z.union([
+  playerJoinSchema,
+  startRoundSchema,
+  wordChosenSchema,
+  strokeMessageSchema,
+  guessSchema,
+  correctGuessSchema,
+  roundEndSchema,
+  emergencyStopSchema,
+]);
+
+export const swarmMessageSchema = z.union([droneCommandSchema, droneTelemetrySchema, emergencyStopSchema]);
+
+export type PlayerJoinMessage = z.infer<typeof playerJoinSchema>;
+export type StartRoundMessage = z.infer<typeof startRoundSchema>;
+export type WordChosenByDrawerMessage = z.infer<typeof wordChosenByDrawerSchema>;
+export type WordChosenPublicMessage = z.infer<typeof wordChosenPublicSchema>;
+export type WordChosenMessage = z.infer<typeof wordChosenSchema>;
+export type StrokeMessage = z.infer<typeof strokeMessageSchema>;
+export type GuessMessage = z.infer<typeof guessSchema>;
+export type CorrectGuessMessage = z.infer<typeof correctGuessSchema>;
+export type RoundEndMessage = z.infer<typeof roundEndSchema>;
+export type DroneCommandMessage = z.infer<typeof droneCommandSchema>;
+export type DroneTelemetryMessage = z.infer<typeof droneTelemetrySchema>;
+export type EmergencyStopMessage = z.infer<typeof emergencyStopSchema>;
+export type GameMessage = z.infer<typeof gameMessageSchema>;
+export type SwarmMessage = z.infer<typeof swarmMessageSchema>;
+export type MessageType = GameMessage["type"] | SwarmMessage["type"];
+
+export function parseGameMessage(raw: unknown): GameMessage | null {
+  const result = gameMessageSchema.safeParse(raw);
+  return result.success ? result.data : null;
+}
+
+export function parseSwarmMessage(raw: unknown): SwarmMessage | null {
+  const result = swarmMessageSchema.safeParse(raw);
+  return result.success ? result.data : null;
+}
+
+export type GameState = {
+  code: string;
+  phase: GamePhase;
+  settings: GameSettings;
+  players: Player[];
+  scores: Score[];
+  round: number;
+  drawerOrder: string[];
+  drawerId: string | null;
+  wordOptions: string[];
+  word: string | null;
+  usedWords: string[];
+  strokes: Stroke[];
+  correctGuessers: string[];
+  roundStartedAt: number | null;
+  chooseEndsAt: number | null;
+  drawEndsAt: number | null;
+};
