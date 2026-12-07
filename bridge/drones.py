@@ -1,49 +1,53 @@
-"""Drone-interface: SimDrone en RealDrone krijgen dezelfde commando's."""
+"""The drones the bridge controls. Virtual drones live in the browser, so here there are only real ones.
+
+Dry run: the real drone gets connected, but commands are only printed and logged. It never flies.
+"""
 
 from abc import ABC, abstractmethod
 
 
 class Drone(ABC):
-    def __init__(self, drone_id: str):
-        self.id = drone_id
+    def __init__(self, drone_id: str, name: str):
+        self.drone_id = drone_id  # id in the drones table, the app uses it as droneId
+        self.name = name
 
     @abstractmethod
     def connect(self) -> None: ...
 
     @abstractmethod
-    def takeoff(self, height: float, duration: float) -> None: ...
-
-    @abstractmethod
-    def go_to(self, x: float, y: float, z: float, duration: float) -> None: ...
-
-    @abstractmethod
-    def land(self, duration: float) -> None: ...
-
-    @abstractmethod
-    def set_led(self, color: str) -> None: ...
-
-    @abstractmethod
     def close(self) -> None: ...
 
+    # The same three commands as the web app (drone_command in web/src/lib/types.ts).
+    def go_to(self, x: float, y: float, z: float) -> str:
+        return self._dry_run(f"goTo({x:.2f}, {y:.2f}, {z:.2f})")
 
-class SimDrone(Drone):
-    def __init__(self, drone_id: str):
-        super().__init__(drone_id)
-        self.pos = (0.0, 0.0, 0.0)
+    def land(self) -> str:
+        return self._dry_run("land()")
 
-    def connect(self): pass
-    def takeoff(self, height, duration): self.pos = (self.pos[0], self.pos[1], height)
-    def go_to(self, x, y, z, duration): self.pos = (x, y, z)
-    def land(self, duration): self.pos = (self.pos[0], self.pos[1], 0.0)
-    def set_led(self, color): pass
-    def close(self): pass
+    def set_led(self, color: str) -> str:
+        return self._dry_run(f"setLed({color})")
+
+    def _dry_run(self, command: str) -> str:
+        line = f"[DRY RUN] {self.name} {command}"
+        print(line, flush=True)
+        return line
+
+
+class MockRealDrone(Drone):
+    """Behaves like the real drone without hardware, so the bridge can be built without borrowing it."""
+
+    def connect(self):
+        print(f"{self.name} connected (mock)", flush=True)
+
+    def close(self):
+        print(f"{self.name} disconnected (mock)", flush=True)
 
 
 class RealDrone(Drone):
-    """Crazyflie via cflib (high-level commander)."""
+    """Crazyflie via cflib: really connected, but no takeoff or movement command is ever sent."""
 
-    def __init__(self, drone_id: str, uri: str):
-        super().__init__(drone_id)
+    def __init__(self, drone_id: str, name: str, uri: str):
+        super().__init__(drone_id, name)
         self.uri = uri
         self.scf = None
 
@@ -55,15 +59,10 @@ class RealDrone(Drone):
         cflib.crtp.init_drivers()
         self.scf = SyncCrazyflie(self.uri, cf=Crazyflie(rw_cache="./cache"))
         self.scf.open_link()
+        print(f"{self.name} connected ({self.uri})", flush=True)
 
-    @property
-    def _hlc(self):
-        return self.scf.cf.high_level_commander
-
-    def takeoff(self, height, duration): self._hlc.takeoff(height, duration)
-    def go_to(self, x, y, z, duration): self._hlc.go_to(x, y, z, 0, duration)
-    def land(self, duration): self._hlc.land(0.0, duration)
-    def set_led(self, color): pass  # TODO: LED-deck
     def close(self):
         if self.scf:
             self.scf.close_link()
+            self.scf = None
+            print(f"{self.name} disconnected", flush=True)
