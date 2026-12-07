@@ -54,9 +54,12 @@ export function HostRoom({ code }: { code: string }) {
 }
 
 function Room({ code, settings }: { code: string; settings: GameSettings }) {
-  const { swarmId, area, ceilingHeight, droneCount } = settings;
-  // The same stage as the ink on the phones: the play area of the setup and the game's drones.
-  const stage = useMemo(() => stageFor({ area, ceilingHeight, droneCount }), [area, ceilingHeight, droneCount]);
+  const { swarmId, area, ceilingHeight, droneCount, mode } = settings;
+  // The same stage as the ink on the phones: the play area of the setup, the game's drones and mode.
+  const stage = useMemo(
+    () => stageFor({ area, ceilingHeight, droneCount, mode }),
+    [area, ceilingHeight, droneCount, mode],
+  );
   const sim = useRoomSwarm(swarmId, SUPABASE_CONFIGURED, stage);
   const [flight, setFlight] = useState<{ key: string; turn: string; strokes: Stroke[] }>({
     key: "",

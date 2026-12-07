@@ -17,7 +17,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { Timer } from "@/components/ui/Timer";
 import { maxInkLength } from "@/lib/resample";
-import { stageFor } from "@/lib/swarm";
+import { REPEAT_INK, stageFor } from "@/lib/swarm";
 import type { GameMessage, Player } from "@/lib/types";
 import { nextDrawerId, type PhoneRound } from "./round";
 
@@ -51,10 +51,11 @@ export function PlayerRound({
   const [ink, setInk] = useState({ turnKey, used: 0 });
   const [confirmClear, setConfirmClear] = useState(false);
   const inkUsed = ink.turnKey === turnKey ? ink.used : 0;
-  // The same board as the sim flies (stageFor): full ink = exactly droneCount drones in the air.
-  const maxInk = maxInkLength(round.droneCount, stageFor(round).board.size);
-  const inkLeft = maxInk > 0 ? Math.max(0, 1 - inkUsed / maxInk) : 0;
   const repeat = round.mode === "repeat";
+  // The same board as the sim flies (stageFor): full ink = exactly droneCount drones in the air.
+  // Repeat: the drones follow the path like a train, so the path can be longer than the drones.
+  const maxInk = repeat ? REPEAT_INK : maxInkLength(round.droneCount, stageFor(round).board.size);
+  const inkLeft = maxInk > 0 ? Math.max(0, 1 - inkUsed / maxInk) : 0;
   const drawing = round.drawerId === me.id;
   const nameOf = (id: string | undefined) => (id === me.id ? me.name : (players.find((p) => p.id === id)?.name ?? "Someone"));
   const drawerName = drawing ? "You" : nameOf(round.drawerId);

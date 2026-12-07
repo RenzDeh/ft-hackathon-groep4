@@ -298,7 +298,7 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
               <DronesAvailable
                 swarm={swarm}
                 available={droneCount}
-                boardSize={stageFor({ area: setup.area, ceilingHeight: setup.ceilingHeight, droneCount }).board.size}
+                boardSize={stageFor({ area: setup.area, ceilingHeight: setup.ceilingHeight, droneCount, mode: setup.mode }).board.size}
                 checkFew={setup.mode === "skribbl"}
               />
             </div>

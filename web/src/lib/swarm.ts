@@ -1,5 +1,5 @@
 import { resample, totalLength } from "./resample";
-import { CEILING_MAX, CEILING_MIN, MAX_DRONES, type PlayArea, type Point, type Stroke, type Vec3 } from "./types";
+import { CEILING_MAX, CEILING_MIN, MAX_DRONES, type GameMode, type PlayArea, type Point, type Stroke, type Vec3 } from "./types";
 
 // The room in meters: x = width, y = height (up), z = depth (0 = the front wall, where the audience is).
 // The 3D sim uses the same numbers, so the sim and the swarm share one room.
@@ -40,6 +40,13 @@ export const INK_TARGET = 5;
 export const INK_MAX = 10;
 export const MIN_BOARD = 2; // m
 export const MAX_BOARD_OUTDOOR = 40; // m
+/**
+ * Repeat mode: the board is as big as the area allows, up to this (m). The drones follow the path like a train,
+ * they don't need to cover it, so the board does not depend on how many drones fly.
+ */
+export const REPEAT_BOARD_MAX = 10;
+/** Repeat mode: how much path the drawer gets (board widths). A circle over the whole board is about 3. */
+export const REPEAT_INK = INK_TARGET;
 /** Max speed of a virtual drone (m/s). Outdoors the flights are 20+ m: show drones fly 3 to 5 m/s. */
 export const SPEED = { indoor: 1, outdoor: 4 } as const;
 
@@ -73,7 +80,13 @@ export type Stage = {
   maxSpeed: number;
 };
 
-export type StageInput = { area?: PlayArea | null; ceilingHeight?: number | null; droneCount: number };
+export type StageInput = {
+  area?: PlayArea | null;
+  ceilingHeight?: number | null;
+  droneCount: number;
+  /** Repeat gets a big board (REPEAT_BOARD_MAX); missing or any other mode: the board grows with the drones. */
+  mode?: GameMode | null;
+};
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -97,6 +110,11 @@ export function boardSizeFor(area: PlayArea, ceilingHeight: number | null | unde
   return clamp(wanted, Math.min(MIN_BOARD, max), max);
 }
 
+/** Repeat mode's board: as big as the area allows, at most REPEAT_BOARD_MAX. */
+export function repeatBoardSize(area: PlayArea, ceilingHeight: number | null | undefined): number {
+  return Math.min(REPEAT_BOARD_MAX, maxBoardSize(area, ceilingHeight));
+}
+
 /** The most drones that can draw in this area (more would give more than INK_MAX board widths of ink). */
 export function maxDrawingDrones(area: PlayArea, ceilingHeight?: number | null): number {
   return Math.min(MAX_DRONES, Math.floor((INK_MAX * maxBoardSize(area, ceilingHeight)) / minSpacing() + 1e-9));
@@ -114,9 +132,10 @@ export function drawingDronesFrom(virtual: number): number {
   return n;
 }
 
-export function stageFor({ area: givenArea, ceilingHeight, droneCount }: StageInput): Stage {
+export function stageFor({ area: givenArea, ceilingHeight, droneCount, mode }: StageInput): Stage {
   const area = givenArea ?? "indoor";
-  const size = boardSizeFor(area, ceilingHeight, droneCount);
+  const size =
+    mode === "repeat" ? repeatBoardSize(area, ceilingHeight) : boardSizeFor(area, ceilingHeight, droneCount);
   const gap = ROOM.minDistH;
 
   if (area === "outdoor") {
@@ -379,29 +398,30 @@ export function loopPositions(plan: LoopPlan, tSec: number): Vec3[] {
 }
 
 // Can these drones fly the loop forever without coming too close? They all move at the same speed,
-// so after one gap (loop length / drones) every drone stands where its neighbour stood: checking
-// that one stretch of time covers the whole flight. Catches crossings (an 8) and narrow bends.
+// so after one lap everything repeats: checking one lap covers the whole flight.
+// Catches crossings (an 8: the head of the train meets its tail) and narrow bends.
 function loopIsSafe(plan: LoopPlan): boolean {
-  const n = plan.offsets.length;
-  if (n < 2) return true;
-  const span = plan.length / n;
-  const steps = Math.max(1, Math.ceil(span / LOOP_CHECK_STEP));
+  if (plan.offsets.length < 2) return true;
+  const steps = Math.max(1, Math.ceil(plan.length / LOOP_CHECK_STEP));
   for (let step = 0; step <= steps; step++) {
-    const positions = plan.offsets.map((offset) => pointOnLoop(plan, offset + (span * step) / steps));
+    const positions = plan.offsets.map((offset) => pointOnLoop(plan, offset + (plan.length * step) / steps));
     if (findConflicts(positions).length > 0) return false;
   }
   return true;
 }
 
-// Equal gaps for n drones, optionally with drone `shifted` moved `delta` meters along the loop.
-function loopOffsets(length: number, n: number, shifted = -1, delta = 0): number[] {
-  return Array.from({ length: n }, (_, i) => (i * length) / n + (i === shifted ? delta : 0));
+// The gaps to try between two drones: minSpacing first (a tight train), wider up to evenly spread.
+function trainGaps(length: number, n: number): number[] {
+  const widest = length / n;
+  const gaps = [1, 1.05, 1.1, 1.2, 1.35, 1.5, 2, 3, 4].map((k) => k * minSpacing()).filter((gap) => gap < widest);
+  return [...gaps, widest];
 }
 
-// The drawn path as a loop: strokes -> meters -> end joined to the start -> drones spread evenly,
-// each with its own start point, at least minSpacing apart. A short loop gets fewer drones.
-// If the path crosses itself (an 8), two drones could meet on the crossing: then one drone gets
-// another start point, and if that does not help, one drone fewer flies.
+// The drawn path as a loop: strokes -> meters -> end joined to the start. The drones follow each other
+// like a train, minSpacing apart, as if they draw the path over and over: they do not need to show
+// the whole shape at once. A short loop gets fewer drones.
+// If the path crosses itself (an 8), the head of the train could meet its tail on the crossing:
+// then the drones fly further apart, and if that does not help, one drone fewer flies.
 export function planLoop(
   strokes: Stroke[],
   droneCount: number,
@@ -427,16 +447,9 @@ export function planLoop(
 
   const most = Math.max(0, Math.min(Math.floor(droneCount), Math.floor(length / minSpacing() + 1e-9)));
   for (let n = most; n > 0; n--) {
-    const even = { ...base, offsets: loopOffsets(length, n) };
-    if (loopIsSafe(even)) return even;
-    // Move one drone a bit along the loop; the gap to its neighbours stays at least minSpacing.
-    const gap = length / n;
-    const room = gap - minSpacing();
-    for (let shifted = 0; shifted < n && room > 0; shifted++) {
-      for (const part of [0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]) {
-        const shiftedPlan = { ...base, offsets: loopOffsets(length, n, shifted, part * room) };
-        if (loopIsSafe(shiftedPlan)) return shiftedPlan;
-      }
+    for (const gap of trainGaps(length, n)) {
+      const plan = { ...base, offsets: Array.from({ length: n }, (_, d) => d * gap) };
+      if (loopIsSafe(plan)) return plan;
     }
   }
   return { ...empty, path, cumulative, length };
