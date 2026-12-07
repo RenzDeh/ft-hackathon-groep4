@@ -41,7 +41,10 @@ export function HostRound({ game }: { game: GameState }) {
 
       {game.phase === "drawing" && game.word && (
         <>
-          <h1 className={`${TITLE} text-heading-1 sm:text-display-lg`}>{name} is drawing</h1>
+          <h1 className={`${TITLE} text-heading-1 sm:text-display-lg`}>
+            {game.drawingDone ? `${name} is done drawing` : `${name} is drawing`}
+          </h1>
+          {game.drawingDone && <StatusBadge tone="live">The drones are flying it</StatusBadge>}
           <Panel className="px-10 py-3">
             <span className="sr-only">{game.word.length} letters</span>
             <span aria-hidden className="font-display text-heading-1 tracking-[0.15em] whitespace-pre">

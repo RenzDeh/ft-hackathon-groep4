@@ -108,6 +108,7 @@ export function createGame(code: string, settings: Partial<GameSettings> = {}): 
     word: null,
     usedWords: [],
     strokes: [],
+    drawingDone: false,
     correctGuessers: [],
     roundStartedAt: null,
     chooseEndsAt: null,
@@ -252,12 +253,20 @@ function startTurn(state: GameState, drawerId: string, round: number, wordPool: 
     wordOptions,
     word: null,
     strokes: [],
+    drawingDone: false,
     correctGuessers: [],
     roundStartedAt: now,
     chooseEndsAt,
     drawEndsAt: null,
   };
-  const base = { type: "start_round" as const, round, totalRounds: state.settings.rounds, drawerId, chooseEndsAt };
+  const base = {
+    type: "start_round" as const,
+    round,
+    totalRounds: state.settings.rounds,
+    drawerId,
+    chooseEndsAt,
+    droneCount: state.settings.droneCount,
+  };
   return done(next, [
     { to: "all", message: base },
     { to: { playerId: drawerId }, message: { ...base, wordOptions } },
@@ -392,7 +401,7 @@ function handleGuess(state: GameState, playerId: string, text: string, now: numb
 }
 
 function handleStroke(state: GameState, msg: StrokeMessage): Step {
-  if (state.phase !== "drawing" || msg.drawerId !== state.drawerId) return done(state);
+  if (state.phase !== "drawing" || msg.drawerId !== state.drawerId || state.drawingDone) return done(state);
   const existing = state.strokes.find((s) => s.id === msg.strokeId);
   const strokes = existing
     ? state.strokes.map((s) => (s.id === msg.strokeId ? { ...s, points: [...s.points, ...msg.points] } : s))
@@ -413,6 +422,14 @@ export function handleMessage(state: GameState, msg: GameMessage, now: number = 
     }
     case "stroke":
       return handleStroke(state, msg);
+    case "stroke_removed":
+    case "canvas_cleared":
+    case "drawing_done": {
+      if (state.phase !== "drawing" || msg.drawerId !== state.drawerId || state.drawingDone) return done(state);
+      if (msg.type === "drawing_done") return done({ ...state, drawingDone: true });
+      if (msg.type === "canvas_cleared") return done({ ...state, strokes: [] });
+      return done({ ...state, strokes: state.strokes.filter((s) => s.id !== msg.strokeId) });
+    }
     case "guess":
       return msg.verdict ? done(state) : handleGuess(state, msg.playerId, msg.text, now);
     case "emergency_stop":

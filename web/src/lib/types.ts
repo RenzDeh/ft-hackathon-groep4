@@ -117,6 +117,8 @@ export const startRoundSchema = z.object({
   drawerId: z.string().min(1),
   chooseEndsAt: z.number(),
   wordOptions: z.array(z.string()).length(3).optional(),
+  /** Drones in this game = how much ink the drawer has. */
+  droneCount: z.number().int().min(1).max(100),
 });
 
 export const wordChosenByDrawerSchema = z.object({
@@ -141,6 +143,25 @@ export const strokeMessageSchema = z.object({
   color: strokeSchema.shape.color,
   points: z.array(pointSchema).min(1).max(200),
   done: z.boolean(),
+});
+
+/** Undo: the drawer took back one stroke. */
+export const strokeRemovedSchema = z.object({
+  type: z.literal("stroke_removed"),
+  drawerId: z.string().min(1),
+  strokeId: z.string().min(1),
+});
+
+/** Clear: the drawer wiped the whole drawing. */
+export const canvasClearedSchema = z.object({
+  type: z.literal("canvas_cleared"),
+  drawerId: z.string().min(1),
+});
+
+/** Done: the drawing is finished, the drones start flying the shape. No more strokes after this. */
+export const drawingDoneSchema = z.object({
+  type: z.literal("drawing_done"),
+  drawerId: z.string().min(1),
 });
 
 export const guessSchema = z.object({
@@ -198,6 +219,9 @@ export const gameMessageSchema = z.union([
   startRoundSchema,
   wordChosenSchema,
   strokeMessageSchema,
+  strokeRemovedSchema,
+  canvasClearedSchema,
+  drawingDoneSchema,
   guessSchema,
   correctGuessSchema,
   roundEndSchema,
@@ -212,6 +236,9 @@ export type WordChosenByDrawerMessage = z.infer<typeof wordChosenByDrawerSchema>
 export type WordChosenPublicMessage = z.infer<typeof wordChosenPublicSchema>;
 export type WordChosenMessage = z.infer<typeof wordChosenSchema>;
 export type StrokeMessage = z.infer<typeof strokeMessageSchema>;
+export type StrokeRemovedMessage = z.infer<typeof strokeRemovedSchema>;
+export type CanvasClearedMessage = z.infer<typeof canvasClearedSchema>;
+export type DrawingDoneMessage = z.infer<typeof drawingDoneSchema>;
 export type GuessMessage = z.infer<typeof guessSchema>;
 export type CorrectGuessMessage = z.infer<typeof correctGuessSchema>;
 export type RoundEndMessage = z.infer<typeof roundEndSchema>;
@@ -245,6 +272,8 @@ export type GameState = {
   word: string | null;
   usedWords: string[];
   strokes: Stroke[];
+  /** The drawer tapped Done: the shape is final and the drones fly it. */
+  drawingDone: boolean;
   correctGuessers: string[];
   roundStartedAt: number | null;
   chooseEndsAt: number | null;

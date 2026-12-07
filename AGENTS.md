@@ -53,7 +53,7 @@ Pictionary with a drone swarm, built in a 5 hour hackathon. The idea, game flow,
 
 - The host screen owns the game state; phones only send input and show what the host sends
 - Realtime goes through `useChannel` in `web/src/lib/realtime.ts`; do not create a second wrapper
-- Message types: `player_join`, `start_round`, `word_chosen`, `stroke`, `guess`, `correct_guess`, `round_end`, `drone_command`, `drone_telemetry`, `emergency_stop`
+- Message types: `player_join`, `start_round`, `word_chosen`, `stroke`, `stroke_removed`, `canvas_cleared`, `drawing_done`, `guess`, `correct_guess`, `round_end`, `drone_command`, `drone_telemetry`, `emergency_stop`
 - Validate incoming messages with zod
 - The word to draw is never sent to guessers
 - Live telemetry goes over Realtime broadcast, never into the database; only important events go into `drone_events`

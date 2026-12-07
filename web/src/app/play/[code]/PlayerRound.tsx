@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ColorPicker } from "@/components/canvas/ColorPicker";
 import { DEFAULT_COLOR } from "@/components/canvas/draw";
-import { DrawCanvas, type StrokeChunk } from "@/components/canvas/DrawCanvas";
+import { DrawCanvas, type DrawCanvasHandle, type StrokeChunk } from "@/components/canvas/DrawCanvas";
+import { InkBar } from "@/components/canvas/InkBar";
 import { ReadOnlyCanvas } from "@/components/canvas/ReadOnlyCanvas";
 import { Chat, type ChatLine } from "@/components/game/Chat";
 import { GameLayout } from "@/components/game/GameLayout";
@@ -14,7 +15,8 @@ import { cn } from "@/components/ui/cn";
 import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { Timer } from "@/components/ui/Timer";
-import type { Player } from "@/lib/types";
+import { maxInkLength } from "@/lib/resample";
+import type { GameMessage, Player } from "@/lib/types";
 import type { PhoneRound } from "./round";
 
 const WORD_BUTTONS = ["primary", "cyan", "pink"] as const;
@@ -26,6 +28,7 @@ export function PlayerRound({
   badge,
   onPick,
   onStroke,
+  onDrawingEdit,
 }: {
   round: PhoneRound;
   me: Player;
@@ -33,12 +36,58 @@ export function PlayerRound({
   badge: ReactNode;
   onPick: (word: string) => void;
   onStroke: (chunk: StrokeChunk) => void;
+  onDrawingEdit: (msg: GameMessage) => void;
 }) {
   const [color, setColor] = useState<string>(DEFAULT_COLOR);
+  const canvasRef = useRef<DrawCanvasHandle>(null);
+  const turnKey = `${round.round}-${round.drawerId}`;
+  const [ink, setInk] = useState({ turnKey, used: 0 });
+  const [confirmClear, setConfirmClear] = useState(false);
+  const inkUsed = ink.turnKey === turnKey ? ink.used : 0;
+  const maxInk = maxInkLength(round.droneCount);
+  const inkLeft = maxInk > 0 ? Math.max(0, 1 - inkUsed / maxInk) : 0;
   const drawing = round.drawerId === me.id;
   const nameOf = (id: string | undefined) => (id === me.id ? me.name : (players.find((p) => p.id === id)?.name ?? "Someone"));
   const drawerName = drawing ? "You" : nameOf(round.drawerId);
   const canDraw = drawing && round.phase === "drawing";
+  const editable = canDraw && !round.drawingDone;
+
+  function undo() {
+    const strokeId = canvasRef.current?.undo();
+    if (strokeId) onDrawingEdit({ type: "stroke_removed", drawerId: me.id, strokeId });
+  }
+
+  function clear() {
+    setConfirmClear(false);
+    canvasRef.current?.clear();
+    onDrawingEdit({ type: "canvas_cleared", drawerId: me.id });
+  }
+
+  function finish() {
+    onDrawingEdit({ type: "drawing_done", drawerId: me.id });
+  }
+
+  // Desktop shortcuts: Ctrl+Z (or Cmd+Z) undoes, Enter is Done.
+  const shortcuts = useRef({ undo, finish });
+  useEffect(() => {
+    shortcuts.current = { undo, finish };
+  });
+  useEffect(() => {
+    if (!editable || confirmClear) return;
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, button, [contenteditable]")) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        shortcuts.current.undo();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        shortcuts.current.finish();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editable, confirmClear]);
 
   const timer =
     round.phase === "choosing"
@@ -76,7 +125,16 @@ export function PlayerRound({
         topBar={<GameTopBar round={round.round} totalRounds={round.totalRounds} timer={timer} center={center} badge={badge} />}
         canvas={
           canDraw ? (
-            <DrawCanvas key={round.round + round.drawerId} color={color} onStroke={onStroke} label="Draw here" />
+            <DrawCanvas
+              key={turnKey}
+              ref={canvasRef}
+              color={color}
+              onStroke={onStroke}
+              maxInk={maxInk}
+              onInkChange={(used) => setInk({ turnKey, used })}
+              disabled={!editable}
+              label={round.drawingDone ? "Your finished drawing" : "Draw here"}
+            />
           ) : (
             <ReadOnlyCanvas strokes={round.strokes} label={`${drawerName}'s drawing`}>
               {round.phase === "choosing" && !drawing && (
@@ -90,7 +148,29 @@ export function PlayerRound({
             </ReadOnlyCanvas>
           )
         }
-        tools={canDraw ? <ColorPicker value={color} onChange={setColor} className="w-full max-w-md" /> : null}
+        tools={
+          canDraw ? (
+            round.drawingDone ? (
+              <p role="status" className="rounded-pill border-3 border-ink bg-lime px-4 py-2 text-label text-ink shadow-chunky-sm">
+                Done! The drones are flying your drawing.
+              </p>
+            ) : (
+              <div className="flex w-full max-w-3xl flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-3">
+                <InkBar remaining={inkLeft} droneCount={round.droneCount} className="lg:order-3 lg:w-60" />
+                <ColorPicker value={color} onChange={setColor} className="w-full lg:w-auto" />
+                <div className="grid grid-cols-3 gap-2 lg:flex">
+                  <Button onClick={undo} aria-keyshortcuts="Control+Z">
+                    Undo
+                  </Button>
+                  <Button onClick={() => setConfirmClear(true)}>Clear</Button>
+                  <Button variant="primary" onClick={finish} aria-keyshortcuts="Enter">
+                    Done
+                  </Button>
+                </div>
+              </div>
+            )
+          ) : null
+        }
         players={
           <PlayerList
             players={everyone}
@@ -104,7 +184,35 @@ export function PlayerRound({
       />
 
       {round.phase === "choosing" && drawing && <WordPicker round={round} onPick={onPick} />}
+      {confirmClear && editable && <ConfirmClear onClear={clear} onCancel={() => setConfirmClear(false)} />}
     </>
+  );
+}
+
+function ConfirmClear({ onClear, onCancel }: { onClear: () => void; onCancel: () => void }) {
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-sky/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center">
+      <Panel
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="clear-title"
+        className="flex w-full max-w-md animate-pop-in flex-col gap-4"
+        onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      >
+        <h2 id="clear-title" className="font-display text-heading-2">
+          Clear your drawing?
+        </h2>
+        <p className="text-body text-ink-muted">Everything goes and you get all your ink back.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button onClick={onCancel} autoFocus>
+            Keep drawing
+          </Button>
+          <Button variant="danger" onClick={onClear}>
+            Clear
+          </Button>
+        </div>
+      </Panel>
+    </div>
   );
 }
 

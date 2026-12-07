@@ -120,6 +120,7 @@ export const mockGameState: GameState = {
   word: "house",
   usedWords: ["house"],
   strokes: mockStrokes,
+  drawingDone: false,
   correctGuessers: ["p2"],
   roundStartedAt: MOCK_NOW,
   chooseEndsAt: MOCK_NOW + 15_000,
@@ -150,6 +151,7 @@ export const mockMessages: GameMessage[] = [
     totalRounds: 3,
     drawerId: "p1",
     chooseEndsAt: MOCK_NOW + 15_000,
+    droneCount: mockSettings.droneCount,
   },
   { type: "word_chosen", drawerId: "p1", hint: "_ _ _ _ _", drawEndsAt: MOCK_NOW + 95_000 },
   {
