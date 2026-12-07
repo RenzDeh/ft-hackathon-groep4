@@ -153,21 +153,29 @@ export function PlayerRound({
         topBar={<GameTopBar round={round.round} totalRounds={round.totalRounds} timer={timer} center={center} badge={badge} />}
         canvas={
           canDraw ? (
-            <DrawCanvas
-              key={turnKey}
-              ref={canvasRef}
-              color={color}
-              onStroke={onStroke}
-              maxInk={maxInk}
-              singleStroke={repeat}
-              onReplace={(ids) => {
-                for (const strokeId of ids) onDrawingEdit({ type: "stroke_removed", drawerId: me.id, strokeId });
-              }}
-              onInkChange={(used) => setInk({ turnKey, used })}
-              initialStrokes={round.strokes}
-              disabled={!editable}
-              label={round.drawingDone ? "Your finished path" : repeat ? "Draw one path" : "Draw here"}
-            />
+            <div className="relative">
+              <DrawCanvas
+                key={turnKey}
+                ref={canvasRef}
+                color={color}
+                onStroke={onStroke}
+                maxInk={maxInk}
+                singleStroke={repeat}
+                onReplace={(ids) => {
+                  for (const strokeId of ids) onDrawingEdit({ type: "stroke_removed", drawerId: me.id, strokeId });
+                }}
+                onInkChange={(used) => setInk({ turnKey, used })}
+                initialStrokes={round.strokes}
+                disabled={!editable}
+                label={round.drawingDone ? "Your finished path" : repeat ? "Draw one path" : "Draw here"}
+              />
+              {/* Inside the empty canvas, not under it: an extra line pushes Done behind the players on short phones. */}
+              {repeat && editable && inkUsed === 0 && (
+                <p className="pointer-events-none absolute inset-x-0 bottom-3 px-3 text-center text-label text-ink-muted">
+                  Draw one path, the drones fly it in a loop
+                </p>
+              )}
+            </div>
           ) : (
             // Guessers read the drawing from the drones (or the 3D room), never from their phone.
             <LookUp avatar={nameOf(round.drawerId)}>
@@ -191,9 +199,6 @@ export function PlayerRound({
               </p>
             ) : (
               <div className="flex w-full max-w-3xl flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-3">
-                {repeat && (
-                  <p className="w-full text-center text-label text-ink-muted">Draw one path, the drones fly it in a loop</p>
-                )}
                 <InkBar remaining={inkLeft} droneCount={round.droneCount} className="lg:order-3 lg:w-60" />
                 <ColorPicker value={color} onChange={setColor} className="w-full lg:w-auto" />
                 <div className="grid grid-cols-3 gap-2 lg:flex">
