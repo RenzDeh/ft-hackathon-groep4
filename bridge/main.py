@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import os
 import re
 import sys
@@ -41,12 +42,17 @@ def make_drones(rows: list[dict]) -> dict[str, Drone]:
     return drones
 
 
+def is_coordinate(value) -> bool:
+    # bool is an int in Python, and JSON can carry NaN/Infinity: zod rejects all three.
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def run_command(drone: Drone, command: dict) -> str | None:
     """Same check as droneCommandSchema in types.ts: anything else is ignored."""
     name = command.get("name")
     if name == "goTo":
         position = command.get("position")
-        if isinstance(position, list) and len(position) == 3 and all(isinstance(v, (int, float)) for v in position):
+        if isinstance(position, list) and len(position) == 3 and all(is_coordinate(v) for v in position):
             return drone.go_to(*position)
     elif name == "land":
         return drone.land()
