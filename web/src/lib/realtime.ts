@@ -15,6 +15,13 @@ type ChannelOptions<T> = {
   sendOnly?: boolean;
 };
 
+const parseGame = parseGameMessage as (raw: unknown) => unknown;
+
+/** Same players with the same values: keep the old array, so the component does not render again. */
+function samePlayers(a: PresencePlayer[], b: PresencePlayer[]): boolean {
+  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+}
+
 function readPresence(ch: RealtimeChannel): PresencePlayer[] {
   const seen = new Map<string, PresencePlayer>();
   for (const entries of Object.values(ch.presenceState())) {
@@ -33,7 +40,8 @@ export function useChannel<T = GameMessage>(
 ) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const handler = useRef(onMessage);
-  const parser = useRef(options.parse ?? (parseGameMessage as (raw: unknown) => T | null));
+  const parse = options.parse ?? (parseGame as (raw: unknown) => T | null);
+  const parser = useRef(parse);
   const [connected, setConnected] = useState(false);
   const [players, setPlayers] = useState<PresencePlayer[]>([]);
 
@@ -47,8 +55,8 @@ export function useChannel<T = GameMessage>(
   }, [onMessage]);
 
   useEffect(() => {
-    parser.current = options.parse ?? (parseGameMessage as (raw: unknown) => T | null);
-  }, [options.parse]);
+    parser.current = parse;
+  }, [parse]);
 
   useEffect(() => {
     if (!channelName) return;
@@ -75,7 +83,10 @@ export function useChannel<T = GameMessage>(
           const msg = parser.current(payload);
           if (msg) handler.current(msg);
         });
-        joined.on("presence", { event: "sync" }, () => setPlayers(readPresence(joined)));
+        joined.on("presence", { event: "sync" }, () => {
+          const next = readPresence(joined);
+          setPlayers((current) => (samePlayers(current, next) ? current : next));
+        });
         joined.subscribe((status, error) => {
           if (status === "CHANNEL_ERROR" && error) console.warn(`Realtime ${channelName}:`, error.message);
           setConnected(status === "SUBSCRIBED");

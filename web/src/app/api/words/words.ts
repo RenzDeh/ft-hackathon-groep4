@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORD_OPTIONS } from "@/lib/game";
 
 /*
  * Shared by the /api/words route and the admin words page: how a word is
@@ -8,7 +9,7 @@ import { z } from "zod";
 export const MAX_WORD_LENGTH = 30;
 export const MAX_WORDS_PER_REQUEST = 500;
 /** The drawer gets 3 options; with fewer words the game uses its built-in list. */
-export const MIN_GAME_WORDS = 3;
+export const MIN_GAME_WORDS = WORD_OPTIONS;
 
 /** Lower case, trimmed, single spaces: the same form the database check expects. */
 export function normalizeWord(text: string): string {
