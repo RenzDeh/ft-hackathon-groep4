@@ -25,6 +25,7 @@ import type { StrokeChunk } from "@/components/canvas/DrawCanvas";
 import { PlayerGameOver } from "./PlayerGameOver";
 import { PlayerRound } from "./PlayerRound";
 import { applyRoundMessage, type PhoneRound } from "./round";
+import { useWakeLock } from "./useWakeLock";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const NAME_MAX = 20;
@@ -91,6 +92,9 @@ function PlayerGame({ code }: { code: string }) {
   if (fresh.length > 0) setKnown([...known.filter((k) => !fresh.some((f) => f.id === k.id)), ...fresh]);
   const gone = known.filter((k) => !players.some((p) => p.id === k.id) && round?.scores.some((s) => s.playerId === k.id));
   const roundPlayers = gone.length > 0 ? [...players, ...gone] : players;
+
+  // Screen stays on from joining until the final scores: the phone is the controller the whole game.
+  useWakeLock(me !== null && !round?.gameOver);
 
   // After the last round the word and the round's points stay up a few seconds, then the final scores.
   const finalScreen = useElapsed(round?.gameOver ? round.endedAt : null, ROUND_END_SECONDS * 1000);

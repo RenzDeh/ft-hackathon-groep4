@@ -66,6 +66,16 @@ npm install
 npm run dev
 ```
 
+### Installeren als app (PWA)
+
+De app is installeerbaar via `web/src/app/manifest.ts` (iconen in `web/public/icons/` en `web/public/apple-touch-icon.png`). Installeren werkt alleen over HTTPS: op de Vercel-URL, of lokaal met `npx next dev --experimental-https` of een ngrok-tunnel.
+
+- iPhone (Safari): Deel → Zet op beginscherm
+- Android (Chrome): de installatiemelding, of menu → App installeren
+- Desktop (Chrome/Edge): het installatie-icoon in de adresbalk
+
+Er is geen service worker: offline spelen kan toch niet. Tijdens een game blijft het scherm van de gsm aan (Wake Lock API, waar de browser het toelaat).
+
 ## Bridge
 
 ```bash
