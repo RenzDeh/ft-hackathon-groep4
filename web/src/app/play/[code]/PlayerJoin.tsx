@@ -18,10 +18,11 @@ import {
   pickWordOptions,
   wordHint,
 } from "@/lib/game";
-import { mockPlayers, mockSettings, mockWords } from "@/lib/mocks";
+import { mockPlayers, mockSettings, mockStrokes, mockWords } from "@/lib/mocks";
 import { useChannel } from "@/lib/realtime";
 import { channels, type GameMessage, type Player } from "@/lib/types";
 import { clearJoined, loadJoined, loadPlayerName, saveJoined } from "../playerStorage";
+import type { StrokeChunk } from "@/components/canvas/DrawCanvas";
 import { PlayerRound } from "./PlayerRound";
 import { applyRoundMessage, type PhoneRound } from "./round";
 
@@ -107,6 +108,33 @@ function PlayerGame({ code }: { code: string }) {
     setRound((current) => applyRoundMessage(current, { type: "word_chosen", drawerId: me.id, hint: wordHint(word), drawEndsAt }));
   }
 
+  const sendStroke = useCallback(
+    (chunk: StrokeChunk) => {
+      if (!me || !REALTIME_READY) return;
+      send({ type: "stroke", drawerId: me.id, ...chunk });
+    },
+    [me, send],
+  );
+
+  /** Demo mode only: watch a mock drawing as a guesser. */
+  function demoWatch() {
+    const drawer = mockPlayers[1];
+    const now = Date.now();
+    const messages: GameMessage[] = [
+      { type: "start_round", round: 1, totalRounds: mockSettings.rounds, drawerId: drawer.id, chooseEndsAt: now },
+      { type: "word_chosen", drawerId: drawer.id, hint: wordHint("house"), drawEndsAt: now + mockSettings.drawTimeSeconds * 1000 },
+      ...mockStrokes.map((stroke): GameMessage => ({
+        type: "stroke",
+        drawerId: drawer.id,
+        strokeId: stroke.id,
+        color: stroke.color,
+        points: stroke.points,
+        done: true,
+      })),
+    ];
+    setRound(messages.reduce<PhoneRound | null>((current, msg) => applyRoundMessage(current, msg, now), null));
+  }
+
   /** Demo mode only: play a mock round where you are the drawer. */
   function demoRound() {
     if (!me) return;
@@ -144,7 +172,16 @@ function PlayerGame({ code }: { code: string }) {
   const status: RoomStatus = !REALTIME_READY ? "demo" : !connected ? "reconnecting" : hostMissing ? "host_gone" : "live";
 
   if (round) {
-    return <PlayerRound round={round} me={me} players={players} badge={<RoomBadge status={status} />} onPick={pick} />;
+    return (
+      <PlayerRound
+        round={round}
+        me={me}
+        players={players}
+        badge={<RoomBadge status={status} />}
+        onPick={pick}
+        onStroke={sendStroke}
+      />
+    );
   }
 
   return (
@@ -155,6 +192,7 @@ function PlayerGame({ code }: { code: string }) {
       status={status}
       onLeave={leave}
       onDemoRound={REALTIME_READY ? undefined : demoRound}
+      onDemoWatch={REALTIME_READY ? undefined : demoWatch}
     />
   );
 }
@@ -298,6 +336,7 @@ function WaitingRoom({
   status,
   onLeave,
   onDemoRound,
+  onDemoWatch,
 }: {
   code: string;
   me: Player;
@@ -305,6 +344,7 @@ function WaitingRoom({
   status: RoomStatus;
   onLeave: () => void;
   onDemoRound?: () => void;
+  onDemoWatch?: () => void;
 }) {
   const others = players.filter((p) => p.id !== me.id);
   const message =
@@ -334,6 +374,7 @@ function WaitingRoom({
               Try a demo round
             </Button>
           )}
+          {onDemoWatch && <Button onClick={onDemoWatch}>Watch a demo drawing</Button>}
           <Button variant="ghost" onClick={onLeave} className="text-ink-muted enabled:hover:bg-paper-sunken">
             Leave game
           </Button>
