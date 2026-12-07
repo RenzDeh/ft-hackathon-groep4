@@ -1,0 +1,55 @@
+<!-- @dsCard height=340 -->
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Drone Games</title>
+<style>
+  html, body { margin:0; height:100%; }
+  body { background:var(--surface); color:var(--ink); font-family:var(--font-sans); overflow:hidden; }
+  .cover { position:relative; height:340px; overflow:hidden; }
+  .art { position:absolute; top:0; left:480px; width:480px; height:340px; overflow:hidden; }
+  .art svg { display:block; width:480px; height:340px; }
+  .brand { fill:var(--brand-ink); }
+  .cyan { fill:var(--accent-ink); }
+  .flare { fill:var(--stroke-orange); }
+  .blk { rx:var(--radius-lg); }
+  .dot { fill:var(--line-strong); }
+  .lit { fill:var(--brand-ink); }
+  .words { position:absolute; left:var(--space-8); bottom:var(--space-8); max-width:440px; }
+  .name { margin:0; font-family:var(--font-display); font-size:112px; line-height:.92; font-weight:800; letter-spacing:-.03em; color:var(--ink); }
+  .tag { margin:var(--space-3) 0 0 4px; font-size:14px; line-height:20px; color:var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 340" width="480" height="340">
+<!--
+  blocks      brand-ink slab 128x240 bled off the top · accent-ink 104x152 · stroke-orange pill 128x48 · ≈ 28% of 960x340
+  arrangement one tall lime slab with two satellites, bottoms on one line space-12 above the edge, space-4 gutters
+  pattern     dot grid, from "a swarm of drones as points of light in the night": 56 line-strong dots at a space-6 pitch, seven lit in brand-ink tracing a drawn stroke
+  scales      sides in space-2 multiples; gutters space-4; pitch space-6; corners radius-lg; pill rx = radius-lg (half of space-12)
+-->
+<rect class="brand blk" x="24" y="-24" width="128" height="240" rx="24"/>
+<rect class="flare blk" x="24" y="232" width="128" height="48" rx="24"/>
+<rect class="cyan blk" x="168" y="128" width="104" height="152" rx="24"/>
+<g>
+<circle class="dot" cx="304" cy="88" r="3"/><circle class="dot" cx="328" cy="88" r="3"/><circle class="dot" cx="352" cy="88" r="3"/><circle class="dot" cx="376" cy="88" r="3"/><circle class="dot" cx="400" cy="88" r="3"/><circle class="dot" cx="424" cy="88" r="3"/><circle class="dot" cx="448" cy="88" r="3"/>
+<circle class="dot" cx="304" cy="112" r="3"/><circle class="dot" cx="328" cy="112" r="3"/><circle class="dot" cx="352" cy="112" r="3"/><circle class="dot" cx="376" cy="112" r="3"/><circle class="dot" cx="400" cy="112" r="3"/><circle class="dot" cx="424" cy="112" r="3"/><circle class="dot" cx="448" cy="112" r="3"/>
+<circle class="dot" cx="304" cy="136" r="3"/><circle class="dot" cx="328" cy="136" r="3"/><circle class="dot" cx="352" cy="136" r="3"/><circle class="dot" cx="376" cy="136" r="3"/><circle class="dot" cx="400" cy="136" r="3"/><circle class="dot" cx="424" cy="136" r="3"/><circle class="lit" cx="448" cy="136" r="7"/>
+<circle class="dot" cx="304" cy="160" r="3"/><circle class="dot" cx="328" cy="160" r="3"/><circle class="lit" cx="352" cy="160" r="7"/><circle class="lit" cx="376" cy="160" r="7"/><circle class="dot" cx="400" cy="160" r="3"/><circle class="lit" cx="424" cy="160" r="7"/><circle class="dot" cx="448" cy="160" r="3"/>
+<circle class="dot" cx="304" cy="184" r="3"/><circle class="lit" cx="328" cy="184" r="7"/><circle class="dot" cx="352" cy="184" r="3"/><circle class="dot" cx="376" cy="184" r="3"/><circle class="lit" cx="400" cy="184" r="7"/><circle class="dot" cx="424" cy="184" r="3"/><circle class="dot" cx="448" cy="184" r="3"/>
+<circle class="lit" cx="304" cy="208" r="7"/><circle class="dot" cx="328" cy="208" r="3"/><circle class="dot" cx="352" cy="208" r="3"/><circle class="dot" cx="376" cy="208" r="3"/><circle class="dot" cx="400" cy="208" r="3"/><circle class="dot" cx="424" cy="208" r="3"/><circle class="dot" cx="448" cy="208" r="3"/>
+<circle class="dot" cx="304" cy="232" r="3"/><circle class="dot" cx="328" cy="232" r="3"/><circle class="dot" cx="352" cy="232" r="3"/><circle class="dot" cx="376" cy="232" r="3"/><circle class="dot" cx="400" cy="232" r="3"/><circle class="dot" cx="424" cy="232" r="3"/><circle class="dot" cx="448" cy="232" r="3"/>
+<circle class="dot" cx="304" cy="256" r="3"/><circle class="dot" cx="328" cy="256" r="3"/><circle class="dot" cx="352" cy="256" r="3"/><circle class="dot" cx="376" cy="256" r="3"/><circle class="dot" cx="400" cy="256" r="3"/><circle class="dot" cx="424" cy="256" r="3"/><circle class="dot" cx="448" cy="256" r="3"/>
+</g>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">Drone<br>Games</h1>
+<p class="tag">Een lichtshow in de nacht: jij tekent, de zwerm vliegt.</p>
+</div>
+</div>
+</body>
+</html>

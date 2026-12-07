@@ -18,6 +18,10 @@
 | `/host/[code]` | Hostscherm (projector) met 3D-zwerm |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
 
+## Design system
+
+Kleuren, typografie, spacing en componenten staan in [design-system/](design-system/README.md). Lees de README daar voor je UI bouwt.
+
 ## Supabase
 
 Zie [supabase/README.md](supabase/README.md): opzetten, tabellen (swarms, drones, drone-logs, woorden), CSV-formaat en startdata.
