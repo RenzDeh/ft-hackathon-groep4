@@ -19,6 +19,7 @@
 | `/host/[code]` | Hostscherm (projector): lobby, rondes en eindscherm (Play again / Change game mode) |
 | `/host/[code]/room` | 3D-zwerm op een tweede scherm, als stand-in voor de echte drones |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
+| `/admin/words` | Woordenlijst van de game (tabel `words`): woorden toevoegen (één per regel of met komma's), zoeken en verwijderen. De host leest de lijst bij de start van elke game; minder dan 3 woorden of geen Supabase: de ingebouwde lijst uit `lib/mocks.ts` |
 | `/admin/sim` | 3D-sim en operator-tab. Loopt er een game, dan toont de sim die vanzelf (geen code ingeven): het hostscherm meldt zich via Presence op `swarm:{swarmId}`, de drones van die swarm vliegen de tekening en keren na de ronde terug naar standby; de noodstop hier stopt ook de game. Meerdere games tegelijk: kies er een in de balk boven de sim. Geen game: de demo-swarm met Demo round (mock-tekening, crash, mock-bridge). Noodstop: spatiebalk of de knop in de toolbar |
 
 ### API
@@ -27,6 +28,9 @@
 |---|---|
 | `GET /api/swarms` | Alle swarms met hun drones: `{ ok, swarms: [{ id, name, bridge_id, created_at, drones: [{ id, name, type, uri }] }] }` |
 | `POST /api/swarms` | Nieuwe swarm uit een CSV. **Alleen als admin** (anders `401`). Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+| `GET /api/words` | Alle woorden: `{ ok, words: [{ id, word, created_at }] }` |
+| `POST /api/words` | Woorden toevoegen. **Alleen als admin**. Body: `{ words: string[] }` (max. 500). Woorden worden lowercase en getrimd; bestaande woorden worden overgeslagen. Antwoord `{ ok, added, skipped }`, of `422 { ok: false, message, invalid }` bij ongeldige woorden (enkel letters, cijfers, spaties, `-` en `'`, max. 30 tekens) |
+| `DELETE /api/words` | Woorden verwijderen. **Alleen als admin**. Body: `{ ids: number[] }`. Antwoord `{ ok, deleted }` |
 | `GET /api/admin/session` | Ben je ingelogd als admin? `{ ok, admin }` |
 | `POST /api/admin/session` | Inloggen met `{ pin }`: zet een httpOnly-cookie (12 uur geldig). Foute pincode: `401` |
 | `DELETE /api/admin/session` | Uitloggen |
@@ -48,6 +52,17 @@ Drone 2,virtual,
 - Namen zijn uniek binnen de swarm, adressen uniek over alle swarms
 - Komma of puntkomma als scheidingsteken (Excel), maximaal 200 drones
 - Heeft de swarm echte drones, dan krijgt hij `bridgeId` (standaard `bridge-1`, = `BRIDGE_ID` in `bridge/.env`)
+
+## Speelzone, bord en inkt
+
+Detail hangt af van het bord: drones blijven minstens 50 cm uit elkaar, dus op een bord van 5 m passen er maar 10 naast elkaar. Daarom groeit het bord mee met het aantal drones (`stageFor` in `web/src/lib/swarm.ts`). De inktbalk op de gsm, de vluchtplanning en de 3D-sim rekenen allemaal met diezelfde functie, dus ze kloppen altijd met elkaar.
+
+- **Drones in de game** (`droneCount`): alleen de virtuele drones die tekenen. De echte drone (dry run) en de reserves (10%, minstens 2, voor een crash) komen daarbovenop
+- **Bord**: `droneCount × 0,5 m / 5`, zodat de tekenaar altijd ongeveer 5 bordbreedtes lijn (inkt) heeft. Volle inkt = precies `droneCount` drones in de lucht
+- **Binnen**: de klas (16 × 36 m) met het plafond uit de setup. Het bord is maximaal `plafond − 0,6 m` (en 9,4 m breed), dus een laag plafond beperkt ook het aantal drones (maximaal 10 bordbreedtes inkt)
+- **Buiten**: een open veld zonder plafond, bord tot 40 m, tot 500 drones. Virtuele drones vliegen buiten 4 m/s, binnen 1 m/s
+- Voorbeelden: Demo swarm binnen (44 drones) geeft een bord van ~4,4 m; Outdoor show swarm buiten (272 drones) geeft een bord van ~27 m, met ~50 drones per fietswiel
+- Een tekening vertrekt binnen ~6 s (grote zwerm: kortere tijd tussen twee drones). Na de ronde vliegen alle drones tegelijk naar standby; start de volgende ronde terwijl er nog onderweg zijn, dan staan die meteen op hun plek
 
 ## Design system
 

@@ -8,17 +8,17 @@ import {
   type SafetyContext,
   type SwarmDrone,
 } from "@/lib/drone";
-import { resample, totalLength } from "@/lib/resample";
+import { resample } from "@/lib/resample";
 import {
   assignGreedy,
-  canvasScale,
   canvasToRoom,
-  clampToRoom,
   conflictFreeIndices,
+  DEFAULT_STAGE,
+  dronesForLine,
+  launchDelay,
   launchSchedule,
-  minSpacing,
-  standbyPositions,
   type DroneAt,
+  type Stage,
 } from "@/lib/swarm";
 import type { DroneCommandMessage, Stroke, Vec3 } from "@/lib/types";
 
@@ -38,8 +38,6 @@ export type DroneMark = "live" | "crashed" | "reserve";
 type TimedCommand = { at: number; droneId: string; command: DroneCommand };
 type DrawingPoint = { target: Vec3; color: string; launchAt: number };
 
-/** Time between two drones leaving, in ms: one by one, as in the game flow. */
-export const LAUNCH_DELAY_MS = 200;
 
 /** Runs a drone command on a drone: a virtual drone flies it, a real one sends it to the bridge (dry run). */
 export function applyCommand(drone: SwarmDrone, command: DroneCommand) {
@@ -105,12 +103,13 @@ export type FlightListener = {
 const at = (drone: SwarmDrone): DroneAt => ({ id: drone.id, position: drone.position });
 
 /**
- * Flies drawings with a swarm. The real drone stays on standby: it only
- * connects (dry run), so only virtual drones get a point.
+ * Flies drawings with a swarm on a stage (lib/swarm.ts): at most
+ * `stage.droneCount` drones draw, on the stage's board, so the drawing in the
+ * sim is exactly what the ink on the phone allowed. The real drone stays on
+ * standby: it only connects (dry run), so only virtual drones get a point.
  */
 export class FlightController {
   private readonly byId: Map<string, SwarmDrone>;
-  private readonly home: Map<string, Vec3>;
   /** Each drone with a point in the drawing, launched or still waiting for its turn. */
   private readonly points = new Map<string, DrawingPoint>();
   private readonly reserves = new Set<string>();
@@ -123,26 +122,25 @@ export class FlightController {
     /** The eight LED colours (`stroke-*` tokens). */
     private readonly ledPalette: string[],
     private readonly swarmId: string,
-    private readonly delayMs = LAUNCH_DELAY_MS,
+    private readonly stage: Stage = DEFAULT_STAGE,
   ) {
     this.byId = new Map(swarm.map((d) => [d.id, d]));
-    // The same standby spots as createSwarm in lib/drone.ts.
-    const homes = standbyPositions(swarm.length);
-    this.home = new Map(swarm.map((d, i) => [d.id, homes[i]]));
   }
 
   /**
    * Flies a drawing: the drones are spread evenly over the lines and leave
-   * one by one, the longest flight first. Called again with more lines, the
+   * one by one, the longest flight first (a big swarm leaves faster, so the
+   * drawing builds in a few seconds). Called again with more lines, the
    * drones in the air move to their new point and the new ones join.
    */
   fly(strokes: Stroke[], now: number) {
     if (strokes.length === 0) return this.standby(now);
 
     const pilots = this.swarm.filter((d) => canFly(d) && (d.status === "standby" || this.points.has(d.id)));
-    const count = Math.min(pilots.length, Math.floor((totalLength(strokes) * canvasScale()) / minSpacing()));
+    // One drone per minSpacing of line, never more than the game's drones: full ink = stage.droneCount drones.
+    const count = dronesForLine(strokes, Math.min(pilots.length, this.stage.droneCount), this.stage);
     const sampled = resample(strokes, count);
-    const positions = sampled.map((p) => clampToRoom(canvasToRoom(p)));
+    const positions = sampled.map((p) => canvasToRoom(p, this.stage));
     const keep = conflictFreeIndices(positions);
     const assignments = assignGreedy(
       pilots.map(at),
@@ -164,7 +162,7 @@ export class FlightController {
       this.push(now, a.droneId, { name: "setLed", color });
       this.push(now, a.droneId, { name: "goTo", position: a.target });
     }
-    for (const flight of launchSchedule(waiting, pilots.map(at), this.delayMs)) {
+    for (const flight of launchSchedule(waiting, pilots.map(at), launchDelay(assignments.length))) {
       const color = colorOf.get(flight.droneId)!;
       const launchAt = now + flight.startAt;
       this.points.set(flight.droneId, { target: flight.target, color, launchAt });
@@ -175,16 +173,29 @@ export class FlightController {
     // Drones in the air without a point in the new plan go back home.
     const leaving = [...before].filter(([id, point]) => point.launchAt <= now && !this.points.has(id));
     this.sendHome(leaving, now);
+    this.sortQueue();
   }
 
-  /** End of the round: every drone in the drawing flies back to its standby spot, last out first in. */
+  /** End of the round: every drone in the drawing flies straight back to its standby spot, all at once. */
   standby(now: number) {
     const leaving = [...this.points].filter(([, point]) => point.launchAt <= now);
     this.queue = this.queue.filter((c) => !this.points.has(c.droneId));
     this.points.clear();
     this.reserves.clear();
     this.sendHome(leaving, now);
+    this.sortQueue();
     this.onMarksChange();
+  }
+
+  /**
+   * A new turn starts: drones still on their way home are on their standby spot at once, so the next drawing
+   * starts with the whole swarm ready. A drone that holds a point, lands or is stopped keeps going.
+   */
+  newTurn() {
+    this.queue = this.queue.filter((c) => this.points.has(c.droneId));
+    for (const drone of this.swarm) {
+      if (!this.points.has(drone.id) && drone.status === "flying") drone.park();
+    }
   }
 
   /** Gives out the commands whose time has come, and lets a reserve take over a point that lost its drone. */
@@ -287,19 +298,24 @@ export class FlightController {
     this.points.set(pick.droneId, pending);
     this.push(pending.launchAt, pick.droneId, { name: "setLed", color: pending.color });
     this.push(pending.launchAt, pick.droneId, { name: "goTo", position: pending.target });
+    this.sortQueue();
   }
 
+  /** Back to the standby spot each drone got from createSwarm, all at the same time. */
   private sendHome(leaving: [string, DrawingPoint][], now: number) {
-    leaving
-      .sort(([, a], [, b]) => b.launchAt - a.launchAt)
-      .forEach(([id], i) => {
-        const home = this.home.get(id);
-        if (home) this.push(now + i * this.delayMs, id, { name: "goTo", position: home });
-      });
+    for (const [id] of leaving) {
+      const drone = this.byId.get(id);
+      if (drone) this.push(now, id, { name: "goTo", position: drone.home });
+    }
   }
 
+  /** Adds a command; call sortQueue() once after a batch (a big swarm pushes hundreds at once). */
   private push(time: number, droneId: string, command: DroneCommand) {
     this.queue.push({ at: time, droneId, command });
+  }
+
+  /** Stable: commands at the same time keep their order (setLed before goTo). */
+  private sortQueue() {
     this.queue.sort((a, b) => a.at - b.at);
   }
 }

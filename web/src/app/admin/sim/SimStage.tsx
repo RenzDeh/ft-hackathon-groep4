@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { IconCollapse, IconExpand } from "@/components/admin/AdminIcons";
 import { AdminPage } from "@/components/admin/AdminPage";
-import { GameWatcher, type LiveGameTarget } from "@/components/admin/useLiveGame";
+import { GameWatcher, type AnnouncedGame, type LiveGameTarget } from "@/components/admin/useLiveGame";
 import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
 import { useSwarms } from "@/components/admin/useSwarms";
 import { DEMO_SWARM_ID } from "@/lib/types";
@@ -81,18 +81,18 @@ export function SimStage() {
  */
 function useRunningGames() {
   const swarms = useSwarms();
-  const [hosts, setHosts] = useState<Record<string, string[]>>({});
-  const report = useCallback((swarmId: string, codes: string[]) => {
+  const [hosts, setHosts] = useState<Record<string, AnnouncedGame[]>>({});
+  const report = useCallback((swarmId: string, games: AnnouncedGame[]) => {
     setHosts((current) =>
-      (current[swarmId] ?? []).join(",") === codes.join(",") ? current : { ...current, [swarmId]: codes },
+      JSON.stringify(current[swarmId] ?? []) === JSON.stringify(games) ? current : { ...current, [swarmId]: games },
     );
   }, []);
   const watch =
     SUPABASE_CONFIGURED && swarms.status === "ready"
       ? [...new Set([DEMO_SWARM_ID, ...swarms.swarms.map((s) => s.id)])]
       : [];
-  const list: LiveGameTarget[] = Object.entries(hosts).flatMap(([swarmId, codes]) =>
-    codes.map((code) => ({ code, swarmId })),
+  const list: LiveGameTarget[] = Object.entries(hosts).flatMap(([swarmId, games]) =>
+    games.map((game) => ({ ...game, swarmId })),
   );
   return { list, watch, report };
 }

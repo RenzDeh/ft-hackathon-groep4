@@ -1,9 +1,8 @@
-import { ROOM } from "@/lib/swarm";
+import { drawingDronesFrom, maxDrawingDrones, ROOM } from "@/lib/swarm";
+import type { PlayArea } from "@/lib/types";
 
-export type PlayArea = "indoor" | "outdoor";
-
-export const CEILING_MIN = 2;
-export const CEILING_MAX = 10;
+export type { PlayArea };
+export { CEILING_MAX, CEILING_MIN } from "@/lib/types";
 export const MIN_DRONES_TO_DRAW = 10;
 
 export function droneRows(ceilingHeight: number) {
@@ -16,7 +15,10 @@ export function droneCols() {
   return Math.floor(usableWidth / ROOM.minDistH + 1e-9) + 1;
 }
 
-export function maxDronesForArea(swarmSize: number, area: PlayArea, ceilingHeight: number) {
-  if (area === "outdoor") return swarmSize;
-  return Math.min(swarmSize, droneRows(ceilingHeight) * droneCols());
+/**
+ * Drones that can draw: the virtual ones (the real drone only connects, dry run), minus the reserves that wait for
+ * a crash, and no more than the play area holds. Indoors the ceiling caps the board, so the drones (swarm.ts).
+ */
+export function maxDronesForArea(virtual: number, area: PlayArea, ceilingHeight: number) {
+  return Math.min(drawingDronesFrom(virtual), maxDrawingDrones(area, ceilingHeight));
 }

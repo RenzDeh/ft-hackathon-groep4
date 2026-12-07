@@ -1,5 +1,5 @@
 import type { ChatLine } from "@/components/game/Chat";
-import type { GameMessage, GameMode, RoundEndMessage, Score, Stroke } from "@/lib/types";
+import type { GameMessage, GameMode, PlayArea, RoundEndMessage, Score, Stroke } from "@/lib/types";
 
 /** What a phone knows about the current turn. Only the drawer ever gets `wordOptions` and `word`. */
 export type PhoneRound = {
@@ -18,6 +18,9 @@ export type PhoneRound = {
   strokes: Stroke[];
   /** Drones in the game = the drawer's ink. */
   droneCount: number;
+  /** Where the drones fly: with droneCount it sets the board, so the ink (stageFor in swarm.ts). Missing: indoor, 10 m. */
+  area?: PlayArea;
+  ceilingHeight?: number | null;
   /** Missing in a turn saved before modes existed: that is skribbl. */
   mode?: GameMode;
   drawingDone: boolean;
@@ -128,6 +131,8 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         strokes: [],
         droneCount: msg.droneCount,
         mode: msg.mode,
+        area: msg.area,
+        ceilingHeight: msg.ceilingHeight,
         drawingDone: false,
         scores,
         startScores: scores,
@@ -198,7 +203,15 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       if (!round) return round;
       // Catch-up after a reconnect: the same end again must not restart the end screen or repeat the word.
       if (round.phase === "round_end" && round.round === msg.round) {
-        return { ...round, scores: msg.scores, gameOver: msg.gameOver, endWord: msg.word || round.endWord };
+        // Except an emergency stop between two turns: it ends the game, so its card shows a few seconds first.
+        const stoppedNow = msg.gameOver && !round.gameOver;
+        return {
+          ...round,
+          scores: msg.scores,
+          gameOver: msg.gameOver,
+          endWord: msg.word || round.endWord,
+          ...(stoppedNow ? { endReason: msg.reason, endedAt: now } : {}),
+        };
       }
       const ended: PhoneRound = {
         ...round,

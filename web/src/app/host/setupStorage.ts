@@ -74,7 +74,10 @@ function parseHostGame(raw: string | null): HostGame | null {
   try {
     if (!raw) return null;
     const result = hostGameSchema.safeParse(JSON.parse(raw));
-    return result.success ? result.data : null;
+    if (!result.success) return null;
+    // One play area: the setup's choice also goes into the game settings (a game saved before they had it).
+    const { area, ceilingHeight } = result.data;
+    return { ...result.data, settings: { ...result.data.settings, area, ceilingHeight } };
   } catch {
     return null;
   }

@@ -8,6 +8,7 @@ import { OperatorTab } from "@/components/admin/OperatorTab";
 import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
 import { cn } from "@/components/ui/cn";
 import { writeDroneLog, type DroneLogInput } from "@/lib/drone";
+import type { Stage } from "@/lib/swarm";
 import type { Drone, DroneLog, EmergencyStopMessage, Stroke } from "@/lib/types";
 import { SwarmSim } from "./SwarmSim";
 import type { SwarmLink } from "./useSwarmLink";
@@ -22,6 +23,10 @@ export type SwarmConsoleProps = {
    * fly the finished drawing and go back to standby at the end of the round.
    */
   strokes?: Stroke[];
+  /** Where the drones fly and how big the board is: the same stage the link's swarm was made with. */
+  stage?: Stage;
+  /** Changes on every new turn: drones still on their way home are parked at once. */
+  turn?: string;
   /** `host` sizes everything for a projector and turns on the space bar for the stop. */
   variant?: "host" | "admin";
   /**
@@ -61,6 +66,8 @@ export function SwarmConsole({
   link,
   drones,
   strokes,
+  stage,
+  turn,
   variant = "admin",
   skin = "dark",
   onEmergencyStop,
@@ -144,6 +151,8 @@ export function SwarmConsole({
           drones={drones}
           swarm={link.swarm}
           strokes={strokes}
+          stage={stage}
+          turn={turn}
           onLog={log}
           variant={variant}
           skin={skin}

@@ -10,11 +10,18 @@ import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmConsole } from "@/components/sim/SwarmConsole";
 import { useSwarmDrones } from "@/components/sim/useSwarmDrones";
 import { useSwarmLink, type SwarmLink } from "@/components/sim/useSwarmLink";
-import { liveGameStatus, useLiveGame, useReportGames, type LiveGameTarget } from "@/components/admin/useLiveGame";
+import {
+  liveGameStatus,
+  useLiveGame,
+  useReportGames,
+  type AnnouncedGame,
+  type LiveGameTarget,
+} from "@/components/admin/useLiveGame";
 import { Select } from "@/components/admin/AdminField";
-import type { DroneLogInput } from "@/lib/drone";
+import { gameDrones, type DroneLogInput } from "@/lib/drone";
+import { drawingDronesFrom, maxDrawingDrones, stageFor, type Stage } from "@/lib/swarm";
 import { mockStrokes } from "@/lib/mocks";
-import { DEMO_SWARM_ID, type Drone, type DroneLog, type Stroke } from "@/lib/types";
+import { DEMO_SWARM_ID, type Drone, type DroneLog, type PlayArea, type Stroke } from "@/lib/types";
 
 const NO_STROKES: Stroke[] = [];
 const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
@@ -22,6 +29,21 @@ const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
   warn: "text-warning",
   error: "text-danger",
 };
+
+/**
+ * The stage of the sim: a running game's own (its play area and drones, from start_round, or before the first
+ * round we hear from the host's Presence, so a refresh keeps the game outdoors), so the sim flies
+ * exactly what the phones' ink allowed. Without a game: every virtual drone draws (minus reserves), indoors when
+ * they fit under the classroom's 10 m ceiling, else outdoors.
+ */
+function useSimStage(rows: Drone[], round: { droneCount: number; area?: PlayArea; ceilingHeight?: number | null } | null) {
+  const virtual = rows.filter((row) => row.type === "virtual").length;
+  const demoCount = drawingDronesFrom(virtual);
+  const droneCount = round?.droneCount ?? demoCount;
+  const area: PlayArea = round ? (round.area ?? "indoor") : demoCount <= maxDrawingDrones("indoor") ? "indoor" : "outdoor";
+  const ceilingHeight = round ? round.ceilingHeight : null;
+  return useMemo<Stage>(() => stageFor({ area, ceilingHeight, droneCount }), [area, ceilingHeight, droneCount]);
+}
 
 /** How often the mock bridge sends telemetry, like the real bridge (a few times a second). */
 const MOCK_TELEMETRY_MS = 500;
@@ -33,7 +55,7 @@ type LiveProps = {
   games: LiveGameTarget[];
   onPick: (code: string) => void;
   /** The games announced on the channel this sim holds (see useRunningGames in SimStage). */
-  onGames: (swarmId: string, codes: string[]) => void;
+  onGames: (swarmId: string, games: AnnouncedGame[]) => void;
 };
 
 /**
@@ -77,9 +99,21 @@ function Demo({
   onGames,
 }: { drones: Drone[]; mock: boolean; toolbarExtra?: ReactNode } & LiveProps) {
   const swarmId = rows[0]?.swarm_id ?? live?.swarmId ?? DEMO_SWARM_ID;
-  // A new copy of the rows makes a new swarm: that is Reset swarm.
+  // Live game: the drones fly the finished drawing and go home at the end of the round. The emergency stop
+  // goes out on swarm:{swarmId}, where the host screen hears it and ends the round.
+  const game = useLiveGame(live?.code ?? null);
+  const round = live ? game.round : null;
+  // After a refresh no start_round came in yet: the host's Presence already says where the game is played.
+  const announced = live?.droneCount
+    ? { droneCount: live.droneCount, area: live.area, ceilingHeight: live.ceilingHeight }
+    : null;
+  const stage = useSimStage(rows, round ?? announced);
+  // A new copy of the rows makes a new swarm: that is Reset swarm. Only the game's drones and their reserves.
   const [generation, setGeneration] = useState(0);
-  const drones = useMemo(() => (generation >= 0 ? [...rows] : rows), [rows, generation]);
+  const drones = useMemo(
+    () => (generation >= 0 ? gameDrones(rows, stage.droneCount) : rows),
+    [rows, generation, stage.droneCount],
+  );
   const [logs, setLogs] = useState<DroneLog[]>([]);
   const nextId = useRef(-1);
 
@@ -100,7 +134,7 @@ function Demo({
   }, []);
   const log = mock ? localLog : undefined;
 
-  const link = useSwarmLink({ swarmId, drones, onLog: log });
+  const link = useSwarmLink({ swarmId, drones, onLog: log, stage });
   // The sidebar's bridge status comes from this channel while the sim is open.
   useClaimBridge(swarmId, link.bridge);
   // This sim holds swarm:{swarmId}, so it tells the stage which games run on it.
@@ -109,9 +143,6 @@ function Demo({
   const [mockBridge, setMockBridge] = useState(false);
   useMockBridge(link, mockBridge);
 
-  // Live game: the drones fly the finished drawing and go home at the end of the round. The emergency stop
-  // goes out on swarm:{swarmId}, where the host screen hears it and ends the round.
-  const game = useLiveGame(live?.code ?? null);
   const strokes = live ? game.strokes : demoStrokes;
   const status = live ? liveGameStatus(live.code, game) : null;
   // The host picked the next turn after a stop: fresh drones on their standby spots, like the room page.
@@ -160,6 +191,8 @@ function Demo({
         link={link}
         drones={drones}
         strokes={strokes}
+        stage={stage}
+        turn={live ? game.turn : undefined}
         onLog={log}
         logs={mock ? logs : undefined}
         toolbarActions={

@@ -33,8 +33,8 @@ export function useChannel<T = GameMessage>(
   const [players, setPlayers] = useState<PresencePlayer[]>([]);
 
   const presenceId = options.presence?.id ?? null;
-  const presenceName = options.presence?.name ?? null;
-  const presenceRole = options.presence?.role ?? null;
+  // The whole payload as text: a new object with the same values does not track again.
+  const presenceJson = options.presence ? JSON.stringify(options.presence) : null;
 
   useEffect(() => {
     handler.current = onMessage;
@@ -69,9 +69,9 @@ export function useChannel<T = GameMessage>(
 
   useEffect(() => {
     const ch = channelRef.current;
-    if (!ch || !connected || !presenceId || !presenceName || !presenceRole) return;
-    ch.track({ id: presenceId, name: presenceName, role: presenceRole });
-  }, [connected, presenceId, presenceName, presenceRole]);
+    if (!ch || !connected || !presenceJson) return;
+    ch.track(JSON.parse(presenceJson) as PresencePlayer);
+  }, [connected, presenceJson]);
 
   const send = useCallback((msg: T) => {
     const ch = channelRef.current;

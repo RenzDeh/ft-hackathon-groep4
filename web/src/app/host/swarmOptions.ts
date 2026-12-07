@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mockDrones, mockSwarm } from "@/lib/mocks";
+import { mockDrones, mockSwarms } from "@/lib/mocks";
 import { supabase } from "@/lib/supabase";
 import { droneSchema, droneTypeSchema, type Drone } from "@/lib/types";
 
@@ -28,7 +28,7 @@ function toOption(id: string, name: string, types: string[]): SwarmOption {
 }
 
 const mockList: SwarmList = {
-  swarms: [toOption(mockSwarm.id, mockSwarm.name, mockDrones.map((drone) => drone.type))],
+  swarms: mockSwarms.map(({ swarm, drones }) => toOption(swarm.id, swarm.name, drones.map((drone) => drone.type))),
   source: "mock",
 };
 
@@ -49,9 +49,10 @@ export async function fetchSwarms(): Promise<SwarmList> {
   }
 }
 
-/** The drones of the swarm the host picked, for the 3D sim. No database or no rows: the mock swarm. */
+/** The drones of the swarm the host picked, for the 3D sim. A mock swarm (fixed ids), no database or no rows: the mock. */
 export async function fetchSwarmDrones(swarmId: string): Promise<Drone[]> {
-  if (swarmId === mockSwarm.id) return mockDrones;
+  const mock = mockSwarms.find(({ swarm }) => swarm.id === swarmId)?.drones;
+  if (mock) return mock;
   try {
     const { data, error } = await supabase()
       .from("drones")

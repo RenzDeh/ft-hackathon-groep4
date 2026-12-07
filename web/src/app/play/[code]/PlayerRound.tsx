@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ColorPicker } from "@/components/canvas/ColorPicker";
 import { DEFAULT_COLOR } from "@/components/canvas/draw";
-import { DrawCanvas, type DrawCanvasHandle, type StrokeChunk } from "@/components/canvas/DrawCanvas";
+import { DrawCanvas, type DrawCanvasHandle, type DrawTool, type StrokeChunk } from "@/components/canvas/DrawCanvas";
 import { InkBar } from "@/components/canvas/InkBar";
 import { Chat, type ChatLine } from "@/components/game/Chat";
 import { GameLayout } from "@/components/game/GameLayout";
@@ -17,6 +17,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { Timer } from "@/components/ui/Timer";
 import { maxInkLength } from "@/lib/resample";
+import { stageFor } from "@/lib/swarm";
 import type { GameMessage, Player } from "@/lib/types";
 import { nextDrawerId, type PhoneRound } from "./round";
 
@@ -44,12 +45,14 @@ export function PlayerRound({
   onGuess: (text: string) => void;
 }) {
   const [color, setColor] = useState<string>(DEFAULT_COLOR);
+  const [tool, setTool] = useState<DrawTool>("pen");
   const canvasRef = useRef<DrawCanvasHandle>(null);
   const turnKey = `${round.round}-${round.drawerId}`;
   const [ink, setInk] = useState({ turnKey, used: 0 });
   const [confirmClear, setConfirmClear] = useState(false);
   const inkUsed = ink.turnKey === turnKey ? ink.used : 0;
-  const maxInk = maxInkLength(round.droneCount);
+  // The same board as the sim flies (stageFor): full ink = exactly droneCount drones in the air.
+  const maxInk = maxInkLength(round.droneCount, stageFor(round).board.size);
   const inkLeft = maxInk > 0 ? Math.max(0, 1 - inkUsed / maxInk) : 0;
   const repeat = round.mode === "repeat";
   const drawing = round.drawerId === me.id;
@@ -57,6 +60,18 @@ export function PlayerRound({
   const drawerName = drawing ? "You" : nameOf(round.drawerId);
   const canDraw = drawing && round.phase === "drawing";
   const editable = canDraw && !round.drawingDone;
+  // Repeat mode is one path: a new path already replaces the old one, Clear removes it. No eraser there.
+  const erasing = tool === "eraser" && !repeat;
+
+  /** Erased lines go out like Undo: one stroke_removed per line, so the host, drones and phones follow. */
+  function removeStrokes(ids: string[]) {
+    for (const strokeId of ids) onDrawingEdit({ type: "stroke_removed", drawerId: me.id, strokeId });
+  }
+
+  function pickColor(hex: string) {
+    setColor(hex);
+    setTool("pen");
+  }
 
   function undo() {
     const strokeId = canvasRef.current?.undo();
@@ -73,10 +88,11 @@ export function PlayerRound({
     onDrawingEdit({ type: "drawing_done", drawerId: me.id });
   }
 
-  // Desktop shortcuts: Ctrl+Z (or Cmd+Z) undoes, Enter is Done.
-  const shortcuts = useRef({ undo, finish });
+  // Desktop shortcuts: Ctrl+Z (or Cmd+Z) undoes, E switches the eraser on and off, Enter is Done.
+  const toggleEraser = () => setTool((current) => (current === "eraser" ? "pen" : "eraser"));
+  const shortcuts = useRef({ undo, finish, toggleEraser });
   useEffect(() => {
-    shortcuts.current = { undo, finish };
+    shortcuts.current = { undo, finish, toggleEraser };
   });
   useEffect(() => {
     if (!editable || confirmClear) return;
@@ -89,6 +105,9 @@ export function PlayerRound({
       } else if (event.key === "Enter") {
         event.preventDefault();
         shortcuts.current.finish();
+      } else if (event.key.toLowerCase() === "e" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        shortcuts.current.toggleEraser();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -164,13 +183,13 @@ export function PlayerRound({
                 onStroke={onStroke}
                 maxInk={maxInk}
                 singleStroke={repeat}
-                onReplace={(ids) => {
-                  for (const strokeId of ids) onDrawingEdit({ type: "stroke_removed", drawerId: me.id, strokeId });
-                }}
+                onReplace={removeStrokes}
+                tool={erasing ? "eraser" : "pen"}
+                onErase={removeStrokes}
                 onInkChange={(used) => setInk({ turnKey, used })}
                 initialStrokes={round.strokes}
                 disabled={!editable}
-                label={round.drawingDone ? "Your finished path" : repeat ? "Draw one path" : "Draw here"}
+                label={round.drawingDone ? "Your finished path" : repeat ? "Draw one path" : erasing ? "Tap a line to erase it" : "Draw here"}
               />
               {/* Inside the empty canvas, not under it: an extra line pushes Done behind the players on short phones. */}
               {repeat && editable && inkUsed === 0 && (
@@ -203,13 +222,29 @@ export function PlayerRound({
             ) : (
               <div className="flex w-full max-w-3xl flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-3">
                 <InkBar remaining={inkLeft} droneCount={round.droneCount} className="lg:order-3 lg:w-60" />
-                <ColorPicker value={color} onChange={setColor} className="w-full lg:w-auto" />
-                <div className="grid grid-cols-3 gap-2 lg:flex">
-                  <Button onClick={undo} aria-keyshortcuts="Control+Z">
+                {/* While erasing no color is selected: the swatches go back to drawing. */}
+                <ColorPicker value={erasing ? "" : color} onChange={pickColor} className="w-full lg:w-auto" />
+                <div className={cn("grid gap-2 lg:flex", repeat ? "grid-cols-3" : "grid-cols-4")}>
+                  {!repeat && (
+                    <Button
+                      variant={erasing ? "cyan" : "secondary"}
+                      aria-pressed={erasing}
+                      aria-keyshortcuts="E"
+                      title="Eraser: tap or drag over a line to remove it (E)"
+                      onClick={toggleEraser}
+                      className={cn("px-2! sm:px-6!", erasing && "translate-y-[3px] shadow-chunky-sm")}
+                    >
+                      {/* The word changes too: the state never shows with color alone. */}
+                      {erasing ? "Erasing" : "Eraser"}
+                    </Button>
+                  )}
+                  <Button onClick={undo} aria-keyshortcuts="Control+Z" className="px-2! sm:px-6!">
                     Undo
                   </Button>
-                  <Button onClick={() => setConfirmClear(true)}>Clear</Button>
-                  <Button variant="primary" onClick={finish} aria-keyshortcuts="Enter">
+                  <Button onClick={() => setConfirmClear(true)} className="px-2! sm:px-6!">
+                    Clear
+                  </Button>
+                  <Button variant="primary" onClick={finish} aria-keyshortcuts="Enter" className="px-2! sm:px-6!">
                     Done
                   </Button>
                 </div>
