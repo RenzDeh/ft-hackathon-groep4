@@ -15,6 +15,8 @@ export function PlayerList({
   guessedIds = [],
   meId,
   bubbles = {},
+  gains = {},
+  large = false,
   className,
 }: {
   players: Player[];
@@ -24,6 +26,10 @@ export function PlayerList({
   meId?: string;
   /** Last thing each player said; shows ±3 s as a speech bubble next to the name. */
   bubbles?: Record<string, { id: string; text: string }>;
+  /** Points each player got this round, shown as "+120" next to the score. */
+  gains?: Record<string, number>;
+  /** Projector size: readable from the back of the room. */
+  large?: boolean;
   className?: string;
 }) {
   const scoreOf = (id: string) => scores.find((s) => s.playerId === id)?.score ?? 0;
@@ -43,14 +49,18 @@ export function PlayerList({
             )}
           >
             <span className="w-5 shrink-0 text-center font-display text-[15px] tabular-nums">{i + 1}</span>
-            <Avatar name={player.name} className={cn("size-8 text-[13px]", drawing && "animate-bob")} />
+            <Avatar
+              name={player.name}
+              className={cn("size-8 text-[13px]", large && "lg:size-11 lg:text-[18px]", drawing && "animate-bob")}
+            />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className="truncate text-label">
+              <span className={cn("truncate text-label", large && "lg:text-[22px] lg:leading-7")}>
                 {player.name}
                 {player.id === meId && <span className="text-ink-muted"> (you)</span>}
               </span>
-              <span className="text-[13px] font-bold text-ink-muted tabular-nums">
+              <span className={cn("text-[13px] font-bold text-ink-muted tabular-nums", large && "lg:text-[17px]")}>
                 {scoreOf(player.id)} pts
+                {gains[player.id] ? <span className="font-extrabold text-ink"> +{gains[player.id]}</span> : null}
                 {drawing && <span className="font-extrabold uppercase text-ink"> · drawing</span>}
                 {guessed && <span className="font-extrabold uppercase text-ink"> · guessed</span>}
               </span>

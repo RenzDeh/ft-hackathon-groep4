@@ -20,7 +20,18 @@ const tones: Record<NonNullable<ChatLine["tone"]>, string> = {
 };
 
 /** Guesses and game events, newest at the bottom. `children` is the input under it (see #40). */
-export function Chat({ lines, children, className }: { lines: ChatLine[]; children?: ReactNode; className?: string }) {
+export function Chat({
+  lines,
+  children,
+  large = false,
+  className,
+}: {
+  lines: ChatLine[];
+  children?: ReactNode;
+  /** Projector size: readable from the back of the room. */
+  large?: boolean;
+  className?: string;
+}) {
   const listRef = useRef<HTMLOListElement | null>(null);
 
   useEffect(() => {
@@ -34,7 +45,10 @@ export function Chat({ lines, children, className }: { lines: ChatLine[]; childr
         ref={listRef}
         aria-label="Chat"
         aria-live="polite"
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain text-[15px] leading-snug"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain text-[15px] leading-snug",
+          large && "lg:text-[20px]",
+        )}
       >
         {lines.length === 0 && <li className="text-ink-muted">Guesses show up here.</li>}
         {lines.map((line) => (
