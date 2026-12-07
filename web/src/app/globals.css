@@ -260,7 +260,12 @@ body {
 
   /* Sizes of the admin theme where they differ from Arcade (the utilities read these variables) */
   --spacing-tap-lg: 60px;
-  --radius-xs: 6px;
+  /* Small radii: a dense operator console, not game pieces */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
   --text-display-xl--line-height: 108px;
   --text-display-xl--letter-spacing: -0.03em;
   --text-display-xl--font-weight: 800;
@@ -291,38 +296,50 @@ body {
   --text-numeral--font-weight: 600;
   --text-code--font-weight: 500;
 
-  /* Surfaces and lines */
-  --surface: #0b0f14;
-  --surface-raised: #141a22;
-  --surface-sunken: #06090c;
-  --line: #283241;
-  --line-strong: #627085;
+  /*
+   * Console palette: graphite neutrals, a white primary action, one calm blue
+   * for focus and links, muted status colours. Lime and cyan below are the
+   * drone colours of the 3D sim (real and virtual), not UI colours.
+   */
+  --surface: #0a0a0b;
+  --surface-raised: #111113;
+  --surface-sunken: #070708;
+  --line: #232326;
+  --line-strong: #3b3b40;
+  /* Row dividers in tables and lists, quieter than --line */
+  --line-subtle: #1a1a1d;
+  /* Hover of rows, nav items and ghost buttons */
+  --surface-hover: #18181b;
 
   /* Text */
-  --ink: #eef2f6;
-  --ink-muted: #98a4b3;
+  --ink: #ededef;
+  --ink-muted: #8a8a93;
 
-  /* Brand: signal lime, the colour of a drone LED */
+  /* Primary action: white on graphite */
+  --primary-ui: #ededef;
+  --on-primary-ui: #0a0a0b;
+  /* Links, focus and selection */
+  --link: #6ea8fe;
+
+  /* Drone colours: lime = the real drone, cyan = the virtual swarm */
   --brand: #c8f53a;
   --on-brand: #0f141a;
   --brand-ink: #c8f53a;
   --brand-soft: #1f2a0a;
-
-  /* Accent: drone cyan, the swarm itself */
   --accent: #38d4ff;
   --on-accent: #0f141a;
   --accent-ink: #38d4ff;
 
   /* Status: always paired with a word, never colour alone */
-  --success: #7ab8ff;
-  --success-soft: #12233a;
-  --warning: #ffc23d;
-  --warning-soft: #2e2410;
-  --danger: #ff6a4d;
-  --on-danger: #0f141a;
-  --danger-soft: #3a1712;
+  --success: #4ac26b;
+  --success-soft: #0f1f14;
+  --warning: #d9a23a;
+  --warning-soft: #241c0d;
+  --danger: #f2555a;
+  --on-danger: #ffffff;
+  --danger-soft: #2a1114;
 
-  --focus: #c8f53a;
+  --focus: #6ea8fe;
 
   /* 3D room, dark in both themes */
   --canvas: #10161e;
@@ -340,6 +357,15 @@ body {
 
   --shadow-raised-value: 0 1px 0 0 #ffffff0f inset, 0 16px 40px -12px #000000b3;
   --shadow-glow-value: 0 0 0 1px #c8f53a59, 0 0 32px 0 #c8f53a40;
+
+  /* Short, functional motion: no bounce */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Focus in the admin: a 2px ring in the focus colour, 2px away, on every element */
+[data-theme="admin"] :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Day variant of the admin theme: values that differ from Night */
@@ -350,6 +376,8 @@ body {
   --surface-sunken: #e9ebe5;
   --line: #cfd4cb;
   --line-strong: #79828c;
+  --line-subtle: #e3e6df;
+  --surface-hover: #eef0ea;
   --ink: #0f141a;
   --ink-muted: #4c5663;
   --brand-ink: #476500;
@@ -374,6 +402,11 @@ body {
   --color-surface-sunken: var(--surface-sunken);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-line-subtle: var(--line-subtle);
+  --color-primary-ui: var(--primary-ui);
+  --color-on-primary-ui: var(--on-primary-ui);
+  --color-link: var(--link);
+  --color-surface-hover: var(--surface-hover);
   --color-brand: var(--brand);
   --color-on-brand: var(--on-brand);
   --color-brand-ink: var(--brand-ink);
@@ -395,4 +428,14 @@ body {
 
   --shadow-raised: var(--shadow-raised-value);
   --shadow-glow: var(--shadow-glow-value);
+
+  /* Dense console text of the admin (text-ui, text-ui-sm, text-mono-sm); the bigger sizes above stay for the host */
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-ui-sm: 13px;
+  --text-ui-sm--line-height: 18px;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+
+  --ease-standard: var(--ease-standard);
 }

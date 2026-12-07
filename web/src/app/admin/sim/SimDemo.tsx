@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
+import { LoadingState } from "@/components/admin/AdminStates";
+import { useClaimBridge } from "@/components/admin/BridgeMonitor";
 import { cn } from "@/components/ui/cn";
 import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmConsole } from "@/components/sim/SwarmConsole";
@@ -13,7 +15,7 @@ import { DEMO_SWARM_ID, type Drone, type DroneLog, type Stroke } from "@/lib/typ
 
 const NO_STROKES: Stroke[] = [];
 const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
-  info: "text-accent-ink",
+  info: "text-ink-muted",
   warn: "text-warning",
   error: "text-danger",
 };
@@ -30,11 +32,7 @@ const MOCK_TELEMETRY_MS = 500;
 export function SimDemo() {
   const loaded = useSwarmDrones(DEMO_SWARM_ID);
   if (!loaded) {
-    return (
-      <p role="status" className="p-6 text-body text-ink-muted">
-        Loading the demo swarm…
-      </p>
-    );
+    return <LoadingState label="Loading the demo swarm…" rows={0} className="p-6" />;
   }
   return <Demo drones={loaded.drones} mock={loaded.source === "mock"} />;
 }
@@ -65,6 +63,8 @@ function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
   const log = mock ? localLog : undefined;
 
   const link = useSwarmLink({ swarmId, drones, onLog: log });
+  // The sidebar's bridge status comes from this channel while the sim is open.
+  useClaimBridge(swarmId, link.bridge);
   const [strokes, setStrokes] = useState<Stroke[]>(NO_STROKES);
   const [mockBridge, setMockBridge] = useState(false);
   useMockBridge(link, mockBridge);
@@ -77,6 +77,7 @@ function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
 
   return (
     <SwarmConsole
+      className="flex-1"
       link={link}
       drones={drones}
       strokes={strokes}
@@ -172,10 +173,10 @@ function DemoMenu({
     <>
       <AdminButton
         variant={open ? "secondary" : "ghost"}
+        size="sm"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
-        className="shrink-0"
       >
         {open ? "Close demo" : "Demo round"}
       </AdminButton>
@@ -185,32 +186,32 @@ function DemoMenu({
         <section
           id={panelId}
           aria-label="Demo round"
-          className="absolute top-full right-2 mt-2 flex w-80 max-w-[calc(100%-1rem)] flex-col gap-4 rounded-md border border-line bg-surface-raised p-4 shadow-raised"
+          className="absolute top-full right-2 mt-1 flex w-80 max-w-[calc(100%-1rem)] flex-col rounded-md border border-line bg-surface-raised text-ui shadow-raised"
         >
-          <div className="flex flex-col gap-2">
-            <h3 className="text-caption text-ink-muted uppercase">Play a round with the mock drawing</h3>
-            <AdminButton variant="primary" block disabled={drawing} onClick={onFly}>
+          <div className="flex flex-col gap-2 p-3">
+            <h3 className="text-ui-sm text-ink-muted">Play a round with the mock drawing</h3>
+            <AdminButton variant="primary" size="sm" block disabled={drawing} onClick={onFly}>
               Fly mock drawing
             </AdminButton>
-            <div className="flex flex-wrap gap-2">
-              <AdminButton disabled={!drawing} onClick={onCrash} className="flex-1 whitespace-nowrap">
+            <div className="grid grid-cols-2 gap-2">
+              <AdminButton size="sm" disabled={!drawing} onClick={onCrash}>
                 Crash a drone
               </AdminButton>
-              <AdminButton disabled={!drawing} onClick={onEnd} className="flex-1 whitespace-nowrap">
+              <AdminButton size="sm" disabled={!drawing} onClick={onEnd}>
                 End round
               </AdminButton>
             </div>
-            <AdminButton variant="ghost" block onClick={onReset}>
+            <AdminButton variant="ghost" size="sm" block onClick={onReset}>
               Reset swarm
             </AdminButton>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <h3 className="text-caption text-ink-muted uppercase">Real drone</h3>
-            <AdminButton block aria-pressed={mockBridge} onClick={() => onMockBridge(!mockBridge)}>
+          <div className="flex flex-col gap-2 border-t border-line p-3">
+            <h3 className="text-ui-sm text-ink-muted">Real drone</h3>
+            <AdminButton size="sm" block aria-pressed={mockBridge} onClick={() => onMockBridge(!mockBridge)}>
               {mockBridge ? "Stop mock bridge" : "Start mock bridge"}
             </AdminButton>
-            <p className="text-label text-ink-muted">
+            <p className="text-ui-sm text-ink-muted">
               {link.bridge === "connected"
                 ? "Telemetry comes in: the real drone is LIVE."
                 : "No telemetry: the real drone is not connected, the sim runs on."}
@@ -221,7 +222,7 @@ function DemoMenu({
             role="log"
             aria-live="polite"
             aria-label="Flight events"
-            className="flex flex-col gap-1 border-t border-line pt-3 text-label"
+            className="flex flex-col gap-1 border-t border-line p-3 text-ui-sm"
           >
             {events.length === 0 && (
               <li className="text-ink-muted">
@@ -230,7 +231,7 @@ function DemoMenu({
             )}
             {events.map((event) => (
               <li key={event.id} className="flex min-w-0 gap-2">
-                <span className={cn("shrink-0 font-mono text-code uppercase", EVENT_STYLE[event.level])}>
+                <span className={cn("shrink-0 font-mono text-mono-sm uppercase", EVENT_STYLE[event.level])}>
                   {event.type.replaceAll("_", " ")}
                 </span>
                 <span className="min-w-0">{event.message}</span>

@@ -277,8 +277,8 @@ function SimCanvas({
             key={id}
             style={{ visibility: "hidden" }}
             className={cn(
-              "absolute top-0 left-0 rounded-pill border px-2 py-0.5 font-mono whitespace-nowrap uppercase will-change-transform",
-              host ? "text-body-lg" : "text-caption",
+              "absolute top-0 left-0 rounded-xs border px-1.5 py-0.5 font-mono whitespace-nowrap uppercase will-change-transform",
+              host ? "text-body-lg" : "text-mono-sm",
               MARK_STYLE[mark],
             )}
           >
