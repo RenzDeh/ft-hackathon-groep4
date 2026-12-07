@@ -7,13 +7,13 @@ import { useSwarmLink } from "@/components/sim/useSwarmLink";
 import { buttonClasses } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { emergencyStop } from "@/lib/drone";
+import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 import { stageFor } from "@/lib/swarm";
 import type { Drone, GameSettings, Stroke } from "@/lib/types";
 import { loadHostGame } from "../setupStorage";
 import { useHostLink, type RoomProgress, type ToRoom } from "./roomLink";
 import { useReportProgress, useRoomSwarm } from "./useRoomSwarm";
 
-const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const NO_STROKES: Stroke[] = [];
 const NO_ROWS: Drone[] = [];
 
@@ -57,7 +57,7 @@ function Room({ code, settings }: { code: string; settings: GameSettings }) {
   const { swarmId, area, ceilingHeight, droneCount } = settings;
   // The same stage as the ink on the phones: the play area of the setup and the game's drones.
   const stage = useMemo(() => stageFor({ area, ceilingHeight, droneCount }), [area, ceilingHeight, droneCount]);
-  const sim = useRoomSwarm(swarmId, REALTIME_READY, stage);
+  const sim = useRoomSwarm(swarmId, SUPABASE_CONFIGURED, stage);
   const [flight, setFlight] = useState<{ key: string; turn: string; strokes: Stroke[] }>({
     key: "",
     turn: "",
