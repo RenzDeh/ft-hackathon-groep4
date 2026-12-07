@@ -16,7 +16,8 @@ export function ColorPicker({
       role="group"
       aria-label="Drawing color"
       className={cn(
-        "flex items-center justify-between gap-1.5 rounded-pill border-3 border-ink bg-paper px-2 py-1.5 shadow-chunky-sm sm:gap-2.5 sm:px-3",
+        // 8 equal columns: the swatches shrink to fit a narrow column instead of running off the screen.
+        "grid grid-cols-8 place-items-center gap-1 rounded-pill border-3 border-ink bg-paper px-2 py-1.5 shadow-chunky-sm sm:gap-2.5 sm:px-3",
         className,
       )}
     >
@@ -30,7 +31,7 @@ export function ColorPicker({
             aria-pressed={selected}
             onClick={() => onChange(color.hex)}
             className={cn(
-              "size-9 shrink-0 cursor-pointer rounded-pill border-3 border-ink transition-transform duration-100 sm:size-tap-min",
+              "aspect-square w-full max-w-9 min-w-0 cursor-pointer rounded-pill border-3 border-ink transition-transform duration-100 sm:max-w-12",
               "hover:-translate-y-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
               selected && "-translate-y-1 scale-110 shadow-[0_0_0_3px_var(--paper),0_0_0_6px_var(--ink)]",
             )}

@@ -130,7 +130,10 @@ export function BridgeMonitor({ children }: { children: ReactNode }) {
       if (claimed) return { status: claimed, lastSeen, readings: list };
       if (!SUPABASE_CONFIGURED) return EMPTY;
       const fresh = lastSeen !== null && now - lastSeen < BRIDGE_TIMEOUT_MS;
-      return { status: fresh ? "connected" : "waiting", lastSeen, readings: list };
+      if (!fresh) return { status: "waiting", lastSeen, readings: list };
+      // The bridge is there, but only counts as connected when one of its drones is.
+      const droneUp = list.some((r) => now - r.at < BRIDGE_TIMEOUT_MS && r.status !== "disconnected");
+      return { status: droneUp ? "connected" : "no_drone", lastSeen, readings: list };
     };
     const ids = new Set([...readings.keys(), ...claims.keys()]);
     const anyConnected = [...ids].some((id) => bridge(id).status === "connected");
@@ -164,6 +167,7 @@ export function ago(at: number | null, now: number) {
 
 export const BRIDGE_LABEL: Record<BridgeStatus, { tone: "live" | "neutral" | "warning"; label: string }> = {
   connected: { tone: "live", label: "Connected" },
+  no_drone: { tone: "warning", label: "Bridge on, drone offline" },
   waiting: { tone: "neutral", label: "No bridge connected" },
   offline: { tone: "neutral", label: "Realtime not configured" },
 };

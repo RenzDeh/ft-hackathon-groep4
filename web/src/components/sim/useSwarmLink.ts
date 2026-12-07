@@ -22,10 +22,11 @@ export const BRIDGE_TIMEOUT_MS = 3000;
 const NO_DRONES: SwarmDrone[] = [];
 
 /**
- * connected: telemetry came in the last few seconds. waiting: the channel is
- * open, but no bridge sends telemetry. offline: no Realtime (no Supabase), the sim runs alone.
+ * connected: telemetry came in the last few seconds and a real drone is connected.
+ * no_drone: the bridge sends telemetry, but its real drone is disconnected (off, cable out).
+ * waiting: the channel is open, but no bridge sends telemetry. offline: no Realtime (no Supabase), the sim runs alone.
  */
-export type BridgeStatus = "connected" | "waiting" | "offline";
+export type BridgeStatus = "connected" | "no_drone" | "waiting" | "offline";
 
 export type SwarmLink = {
   swarmId: string;
@@ -134,7 +135,8 @@ export function useSwarmLink({
           if (drone instanceof RealDrone && drone.status !== "disconnected") drone.status = "disconnected";
         }
       }
-      setBridge(fresh ? "connected" : SUPABASE_CONFIGURED ? "waiting" : "offline");
+      const droneUp = swarmRef.current.some((d) => d instanceof RealDrone && d.status !== "disconnected");
+      setBridge(fresh ? (droneUp ? "connected" : "no_drone") : SUPABASE_CONFIGURED ? "waiting" : "offline");
     };
     const id = window.setInterval(check, 1000);
     return () => window.clearInterval(id);

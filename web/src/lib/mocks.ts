@@ -18,18 +18,18 @@ const MOCK_NOW = 1_796_634_000_000;
 export const mockCode = "DRAW4";
 
 export const mockWords = [
-  "house",
-  "tree",
-  "sun",
-  "moon",
+  "circle",
+  "square",
+  "triangle",
+  "diamond",
   "star",
   "heart",
+  "arrow",
+  "spiral",
+  "smiley",
+  "sun",
+  "house",
   "fish",
-  "cat",
-  "car",
-  "boat",
-  "rocket",
-  "drone",
 ];
 
 export const mockPlayers: Player[] = [

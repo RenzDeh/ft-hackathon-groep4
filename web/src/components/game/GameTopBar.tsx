@@ -34,7 +34,8 @@ export function GameTopBar({
         <span className="text-caption uppercase text-ink-muted tabular-nums">
           Round {round} of {totalRounds}
         </span>
-        <div className="w-full truncate">{center}</div>
+        {/* Two lines at most: a long name or word wraps instead of being cut off. */}
+        <div className="line-clamp-2 w-full break-words">{center}</div>
       </div>
       <div className="flex w-14 shrink-0 justify-end sm:w-auto">{badge}</div>
     </div>
@@ -47,7 +48,10 @@ export function WordHint({ hint }: { hint: string }) {
   return (
     <span>
       <span className="sr-only">{letters} letters</span>
-      <span aria-hidden className="font-display text-heading-3 tracking-[0.18em] whitespace-pre sm:text-heading-2">
+      <span
+        aria-hidden
+        className="font-display text-[20px] leading-7 tracking-[0.12em] whitespace-pre-wrap sm:text-heading-2 sm:tracking-[0.18em]"
+      >
         {hint}
       </span>
     </span>
