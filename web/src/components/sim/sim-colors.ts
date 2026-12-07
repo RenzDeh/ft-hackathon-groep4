@@ -46,20 +46,23 @@ function read(style: CSSStyleDeclaration, tokens: Record<string, string>, into: 
 }
 
 /**
- * Reads the sim's colors from the CSS variables. Returns null when a token is
- * missing, so the sim can say so instead of drawing with made-up colors.
- * Browser only.
+ * Reads the sim's colors from the CSS variables of the admin theme (the sim
+ * keeps the admin's design system, also inside the host screen). Returns null
+ * when a token is missing, so the sim can say so instead of drawing with
+ * made-up colors. Browser only.
  */
 export function readSimColors(): SimColors | null {
-  const colors: Record<string, string> = {};
-  if (!read(getComputedStyle(document.documentElement), SPACE_TOKENS, colors)) return null;
-
-  // Day theme values: read them from a hidden probe with data-theme="light".
+  // A hidden probe in the admin theme, with a Day child for the room.
   const probe = document.createElement("div");
-  probe.dataset.theme = "light";
+  probe.dataset.theme = "admin";
   probe.hidden = true;
+  const day = document.createElement("div");
+  day.dataset.theme = "light";
+  probe.appendChild(day);
   document.body.appendChild(probe);
-  const ok = read(getComputedStyle(probe), ROOM_TOKENS, colors);
+
+  const colors: Record<string, string> = {};
+  const ok = read(getComputedStyle(probe), SPACE_TOKENS, colors) && read(getComputedStyle(day), ROOM_TOKENS, colors);
   probe.remove();
 
   return ok ? (colors as SimColors) : null;

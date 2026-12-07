@@ -5,6 +5,7 @@ import { Suspense, use, useId, useMemo, useRef, useState, type ReactNode } from 
 import { browser } from "react-dom";
 import { Vector3 } from "three";
 import type { Drone, Vec3 } from "@/lib/types";
+import { adminFonts } from "@/components/admin/fonts";
 import { DroneSwarm } from "./DroneSwarm";
 import { ALL_LAYERS, type SimLayers } from "./layers";
 import { ProjectedLabels } from "./ProjectedLabels";
@@ -61,7 +62,11 @@ export function SwarmSim({
 
   return (
     // Toolbar on top; the settings panel opens over the 3D view, so the view keeps its size.
-    <div className={`@container flex h-full min-h-0 w-full flex-col overflow-hidden bg-canvas ${className}`}>
+    // data-theme="admin": the sim keeps the admin's design system, also inside the host screen.
+    <div
+      data-theme="admin"
+      className={`${adminFonts} @container flex h-full min-h-0 w-full flex-col overflow-hidden bg-canvas text-ink ${className}`}
+    >
       {menu && (
         <SimToolbar
           host={host}

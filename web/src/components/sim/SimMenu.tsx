@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
+import { AdminButton } from "@/components/admin/AdminButton";
 import { cn } from "@/components/ui/cn";
 import { SIM_LAYERS, type SimLayer, type SimLayers } from "./layers";
 
@@ -70,7 +70,7 @@ export function SimToolbar({
           Drag to orbit · scroll or pinch to zoom
         </p>
       )}
-      <Button
+      <AdminButton
         variant={open ? "secondary" : "ghost"}
         aria-expanded={open}
         aria-controls={panelId}
@@ -78,7 +78,7 @@ export function SimToolbar({
         className={cn("shrink-0", host && "text-body-lg")}
       >
         {open ? "Close settings" : "Settings"}
-      </Button>
+      </AdminButton>
     </div>
   );
 }

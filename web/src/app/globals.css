@@ -245,3 +245,154 @@ body {
     transition-duration: 1ms !important;
   }
 }
+
+/*
+ * Admin theme: the first Drone Games design system ("Night", with "Day" as
+ * data-theme="light" inside it), kept for /admin and the 3D sim, as agreed in
+ * the team: the admin does not take over the Arcade style of the game. Only
+ * active inside data-theme="admin"; everywhere else Arcade above applies.
+ */
+[data-theme="admin"] {
+  color-scheme: dark;
+  /* Geist, loaded with next/font by components/admin/fonts.ts, in its normal weight */
+  font-family: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-weight: 400;
+
+  /* Sizes of the admin theme where they differ from Arcade (the utilities read these variables) */
+  --spacing-tap-lg: 60px;
+  --radius-xs: 6px;
+  --text-display-xl--line-height: 108px;
+  --text-display-xl--letter-spacing: -0.03em;
+  --text-display-xl--font-weight: 800;
+  --text-display-lg--letter-spacing: -0.025em;
+  --text-display-lg--font-weight: 800;
+  --text-heading-1: 44px;
+  --text-heading-1--line-height: 48px;
+  --text-heading-1--letter-spacing: -0.02em;
+  --text-heading-1--font-weight: 700;
+  --text-heading-2: 30px;
+  --text-heading-2--letter-spacing: -0.015em;
+  --text-heading-2--font-weight: 700;
+  --text-heading-3: 22px;
+  --text-heading-3--letter-spacing: -0.01em;
+  --text-heading-3--font-weight: 700;
+  --text-body-lg--font-weight: 400;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-body--font-weight: 400;
+  --text-label: 15px;
+  --text-label--font-weight: 600;
+  --text-caption: 12px;
+  --text-caption--letter-spacing: 0.06em;
+  --text-caption--font-weight: 600;
+  --text-code-xl--letter-spacing: 0.08em;
+  --text-code-xl--font-weight: 600;
+  --text-numeral: 40px;
+  --text-numeral--font-weight: 600;
+  --text-code--font-weight: 500;
+
+  /* Surfaces and lines */
+  --surface: #0b0f14;
+  --surface-raised: #141a22;
+  --surface-sunken: #06090c;
+  --line: #283241;
+  --line-strong: #627085;
+
+  /* Text */
+  --ink: #eef2f6;
+  --ink-muted: #98a4b3;
+
+  /* Brand: signal lime, the colour of a drone LED */
+  --brand: #c8f53a;
+  --on-brand: #0f141a;
+  --brand-ink: #c8f53a;
+  --brand-soft: #1f2a0a;
+
+  /* Accent: drone cyan, the swarm itself */
+  --accent: #38d4ff;
+  --on-accent: #0f141a;
+  --accent-ink: #38d4ff;
+
+  /* Status: always paired with a word, never colour alone */
+  --success: #7ab8ff;
+  --success-soft: #12233a;
+  --warning: #ffc23d;
+  --warning-soft: #2e2410;
+  --danger: #ff6a4d;
+  --on-danger: #0f141a;
+  --danger-soft: #3a1712;
+
+  --focus: #c8f53a;
+
+  /* 3D room, dark in both themes */
+  --canvas: #10161e;
+  --canvas-grid: #1e2833;
+
+  /* Drone LED colours */
+  --stroke-white: #f4f7fa;
+  --stroke-lime: #c8f53a;
+  --stroke-cyan: #38d4ff;
+  --stroke-yellow: #ffd23f;
+  --stroke-orange: #ff8a3d;
+  --stroke-pink: #ff5fa2;
+  --stroke-violet: #a78bfa;
+  --stroke-red: #ff4d4d;
+
+  --shadow-raised-value: 0 1px 0 0 #ffffff0f inset, 0 16px 40px -12px #000000b3;
+  --shadow-glow-value: 0 0 0 1px #c8f53a59, 0 0 32px 0 #c8f53a40;
+}
+
+/* Day variant of the admin theme: values that differ from Night */
+[data-theme="admin"] [data-theme="light"] {
+  color-scheme: light;
+  --surface: #f5f6f2;
+  --surface-raised: #ffffff;
+  --surface-sunken: #e9ebe5;
+  --line: #cfd4cb;
+  --line-strong: #79828c;
+  --ink: #0f141a;
+  --ink-muted: #4c5663;
+  --brand-ink: #476500;
+  --brand-soft: #eef8d0;
+  --accent-ink: #00698a;
+  --success: #1557a8;
+  --success-soft: #e3eefc;
+  --warning: #8a5a00;
+  --warning-soft: #fbf1dc;
+  --danger: #b3261e;
+  --on-danger: #ffffff;
+  --danger-soft: #fbe5e1;
+  --focus: #00698a;
+  --shadow-raised-value: 0 1px 2px 0 #0f141a14, 0 12px 32px -12px #0f141a2e;
+  --shadow-glow-value: 0 0 0 1px #476500, 0 8px 24px -8px #47650066;
+}
+
+/* Utilities of the admin theme (ink, success, warning, danger, focus and canvas are shared with Arcade above) */
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-on-danger: var(--on-danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-stroke-lime: var(--stroke-lime);
+  --color-stroke-cyan: var(--stroke-cyan);
+  --color-stroke-yellow: var(--stroke-yellow);
+  --color-stroke-orange: var(--stroke-orange);
+  --color-stroke-pink: var(--stroke-pink);
+  --color-stroke-violet: var(--stroke-violet);
+  --color-stroke-red: var(--stroke-red);
+
+  --shadow-raised: var(--shadow-raised-value);
+  --shadow-glow: var(--shadow-glow-value);
+}
