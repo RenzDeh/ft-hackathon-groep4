@@ -17,7 +17,7 @@ export type GamePhase = z.infer<typeof gamePhaseSchema>;
 
 export const gameSettingsSchema = z.object({
   mode: gameModeSchema,
-  swarmId: z.string().uuid(),
+  swarmId: z.guid(),
   droneCount: z.number().int().min(1).max(100),
   rounds: z.number().int().min(1).max(10),
   drawTimeSeconds: z.number().int().min(20).max(240),
@@ -62,7 +62,7 @@ export const droneTypeSchema = z.enum(["virtual", "real"]);
 export type DroneType = z.infer<typeof droneTypeSchema>;
 
 export const swarmSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().min(1),
   bridge_id: z.string().nullable(),
   created_at: z.string(),
@@ -70,8 +70,8 @@ export const swarmSchema = z.object({
 export type Swarm = z.infer<typeof swarmSchema>;
 
 export const droneSchema = z.object({
-  id: z.string().uuid(),
-  swarm_id: z.string().uuid(),
+  id: z.guid(),
+  swarm_id: z.guid(),
   name: z.string().min(1),
   type: droneTypeSchema,
   uri: z.string().nullable(),
@@ -92,8 +92,8 @@ export const droneLogTypeSchema = z.enum([
 
 export const droneLogSchema = z.object({
   id: z.number().int(),
-  swarm_id: z.string().uuid(),
-  drone_id: z.string().uuid().nullable(),
+  swarm_id: z.guid(),
+  drone_id: z.guid().nullable(),
   level: droneLogLevelSchema,
   type: z.union([droneLogTypeSchema, z.string()]),
   message: z.string().nullable(),
@@ -168,8 +168,8 @@ export const roundEndSchema = z.object({
 
 export const droneCommandSchema = z.object({
   type: z.literal("drone_command"),
-  swarmId: z.string().uuid(),
-  droneId: z.string().uuid(),
+  swarmId: z.guid(),
+  droneId: z.guid(),
   command: z.discriminatedUnion("name", [
     z.object({ name: z.literal("goTo"), position: vec3Schema }),
     z.object({ name: z.literal("land") }),
@@ -179,8 +179,8 @@ export const droneCommandSchema = z.object({
 
 export const droneTelemetrySchema = z.object({
   type: z.literal("drone_telemetry"),
-  swarmId: z.string().uuid(),
-  droneId: z.string().uuid(),
+  swarmId: z.guid(),
+  droneId: z.guid(),
   status: droneStatusSchema,
   position: vec3Schema,
   battery: z.number().min(0),
@@ -189,7 +189,7 @@ export const droneTelemetrySchema = z.object({
 
 export const emergencyStopSchema = z.object({
   type: z.literal("emergency_stop"),
-  swarmId: z.string().uuid(),
+  swarmId: z.guid(),
   reason: z.string().optional(),
 });
 

@@ -3,8 +3,10 @@ import { mockWords } from "./mocks";
 import { supabase } from "./supabase";
 import {
   DEMO_SWARM_ID,
+  gameSettingsSchema,
   playerSchema,
   type GameMessage,
+  type GameMode,
   type GameSettings,
   type GameState,
   type Player,
@@ -29,6 +31,43 @@ export const defaultSettings: GameSettings = {
   drawTimeSeconds: 80,
   chooseTimeSeconds: 15,
 };
+
+export const MIN_DRONES_SKRIBBL = 10;
+export const MAX_DRONES_FOLLOW = 10;
+
+export function droneLimits(mode: GameMode, swarmSize: number): { min: number; max: number } {
+  const max = mode === "skribbl" ? swarmSize : Math.min(MAX_DRONES_FOLLOW, swarmSize);
+  const min = mode === "skribbl" ? MIN_DRONES_SKRIBBL : 1;
+  return { min, max };
+}
+
+export function clampDroneCount(mode: GameMode, requested: number, swarmSize: number): number {
+  const { max } = droneLimits(mode, swarmSize);
+  return Math.max(0, Math.min(Math.floor(requested), max));
+}
+
+export type SettingsCheck = { ok: true; settings: GameSettings } | { ok: false; errors: string[] };
+
+export function checkSettings(input: Partial<GameSettings>, swarmSize: number): SettingsCheck {
+  const merged = { ...defaultSettings, ...input };
+  const parsed = gameSettingsSchema.safeParse({
+    ...merged,
+    droneCount: clampDroneCount(merged.mode, merged.droneCount, swarmSize),
+  });
+  if (!parsed.success) {
+    return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`) };
+  }
+  const { min } = droneLimits(parsed.data.mode, swarmSize);
+  if (parsed.data.droneCount < min) {
+    return { ok: false, errors: [`droneCount: ${parsed.data.mode} needs at least ${min} drones, only ${parsed.data.droneCount} available`] };
+  }
+  return { ok: true, settings: parsed.data };
+}
+
+export function secondsLeft(endsAt: number | null, now: number = Date.now()): number {
+  if (endsAt === null) return 0;
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
 
 export function generateGameCode(length = GAME_CODE_LENGTH): string {
   const bytes = new Uint8Array(length);
