@@ -125,6 +125,7 @@ function useTiles(
 
 const BRIDGE_STATUS: Record<BridgeStatus, { tone: AdminStatusTone; label: string }> = {
   connected: { tone: "success", label: "Bridge connected" },
+  no_drone: { tone: "warning", label: "Drone offline" },
   waiting: { tone: "warning", label: "No bridge" },
   offline: { tone: "neutral", label: "Sim only" },
 };

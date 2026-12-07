@@ -218,7 +218,9 @@ function DemoMenu({
             <p className="text-ui-sm text-ink-muted">
               {link.bridge === "connected"
                 ? "Telemetry comes in: the real drone is LIVE."
-                : "No telemetry: the real drone is not connected, the sim runs on."}
+                : link.bridge === "no_drone"
+                  ? "The bridge runs, but the real drone is offline: the sim runs on."
+                  : "No telemetry: the real drone is not connected, the sim runs on."}
             </p>
           </div>
 

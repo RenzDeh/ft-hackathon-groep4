@@ -44,6 +44,8 @@ export function Overview() {
   else if (!ready) bridgeDetail = "Loading…";
   else if (withBridge.length === 0) bridgeDetail = "No swarm uses a bridge";
   else if (connected > 0) bridgeDetail = <StatusText tone="live">Telemetry coming in</StatusText>;
+  else if (withBridge.some((s) => monitor.bridge(s.id).status === "no_drone"))
+    bridgeDetail = <StatusText tone="warning">Bridge on, drone offline</StatusText>;
   else bridgeDetail = <StatusText>No bridge connected</StatusText>;
 
   return (

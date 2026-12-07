@@ -218,6 +218,7 @@ function useSystemStatus() {
   let bridge: { tone: "live" | "neutral" | "warning"; label: string };
   if (!monitor.realtime) bridge = BRIDGE_LABEL.offline;
   else if (monitor.anyConnected) bridge = BRIDGE_LABEL.connected;
+  else if (withBridge.some((s) => monitor.bridge(s.id).status === "no_drone")) bridge = BRIDGE_LABEL.no_drone;
   else if (swarms.status === "ready" && withBridge.length === 0) bridge = { tone: "neutral", label: "No swarm uses a bridge" };
   else bridge = BRIDGE_LABEL.waiting;
   const mock = swarms.status === "ready" && swarms.source === "mock";
