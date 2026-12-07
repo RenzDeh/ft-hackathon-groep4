@@ -1,5 +1,5 @@
 import type { ChatLine } from "@/components/game/Chat";
-import type { GameMessage, Score, Stroke } from "@/lib/types";
+import type { GameMessage, RoundEndMessage, Score, Stroke } from "@/lib/types";
 
 /** What a phone knows about the current turn. Only the drawer ever gets `wordOptions` and `word`. */
 export type PhoneRound = {
@@ -20,6 +20,12 @@ export type PhoneRound = {
   droneCount: number;
   drawingDone: boolean;
   scores: Score[];
+  /** Scores when this turn started: the end screen shows what each player got this round. */
+  startScores: Score[];
+  /** Why the round ended (round_end); null while it runs. */
+  endReason: RoundEndMessage["reason"] | null;
+  /** The last round_end said the game is over. */
+  gameOver: boolean;
   guessedIds: string[];
   /** Points each player got this round (for "You got it! +120"). */
   gains: Record<string, number>;
@@ -41,6 +47,18 @@ function addLine(round: PhoneRound, line: Omit<PhoneRound["feed"][number], "id">
 
 function withLine(round: PhoneRound, line: Omit<PhoneRound["feed"][number], "id">, now: number): PhoneRound {
   return { ...round, feed: addLine(round, line, now) };
+}
+
+/**
+ * Who draws after this turn. Phones never get the host's drawer order, but the scores in `round_end` follow it
+ * (the host builds them from the same player list when the game starts and only ever appends), so the next
+ * entry after the drawer is the next drawer. Null when the game is over.
+ */
+export function nextDrawerId(round: PhoneRound): string | null {
+  if (round.gameOver || !round.drawerId || round.scores.length < 2) return null;
+  const index = round.scores.findIndex((s) => s.playerId === round.drawerId);
+  if (index < 0) return null;
+  return round.scores[(index + 1) % round.scores.length].playerId;
 }
 
 export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, now: number = Date.now()): PhoneRound | null {
@@ -66,6 +84,9 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         droneCount: msg.droneCount,
         drawingDone: false,
         scores: round?.scores ?? [],
+        startScores: round?.scores ?? [],
+        endReason: null,
+        gameOver: false,
         guessedIds: [],
         gains: {},
         bubbles: {},
@@ -126,7 +147,15 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       return round ? withLine(round, { text: `${msg.player.name} joined`, tone: "system" }, now) : round;
     case "round_end": {
       if (!round) return round;
-      const ended: PhoneRound = { ...round, phase: "round_end", wordOptions: [], endWord: msg.word, scores: msg.scores };
+      const ended: PhoneRound = {
+        ...round,
+        phase: "round_end",
+        wordOptions: [],
+        endWord: msg.word,
+        scores: msg.scores,
+        endReason: msg.reason,
+        gameOver: msg.gameOver,
+      };
       return msg.word ? withLine(ended, { text: `The word was ${msg.word}`, tone: "system" }, now) : ended;
     }
     default:
