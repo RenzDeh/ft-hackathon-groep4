@@ -20,7 +20,6 @@ import type { Drone, Stroke } from "@/lib/types";
 import { adminFonts } from "@/components/admin/fonts";
 import { cn } from "@/components/ui/cn";
 import { DroneSwarm, type SwarmCounts } from "./DroneSwarm";
-import { LoopTrail } from "./LoopTrail";
 import { FlightController, type DroneMark } from "./flight";
 import { type SimLayers } from "./layers";
 import { useStoredLayers } from "./useStoredLayers";
@@ -84,7 +83,7 @@ export type SwarmSimProps = {
    */
   strokes?: Stroke[];
   /**
-   * Repeat mode: the drones fly `strokes` as a loop, over and over, with a fading trail behind them
+   * Repeat mode: the drones fly `strokes` as a loop, over and over
    * (`planLoop` in lib/swarm.ts). Default: they hold the points of the drawing.
    */
   loop?: boolean;
@@ -324,7 +323,6 @@ function SimCanvas({
           labelAnchorsRef={droneAnchors}
           onCounts={onCounts}
         />
-        <LoopTrail swarm={swarm} scene={scene} controller={controller} colors={colors} />
         <ProjectedLabels anchors={droneAnchors} container={droneLabels} />
 
         {/* key: a new stage puts the camera back on its start, aimed at the new board. */}

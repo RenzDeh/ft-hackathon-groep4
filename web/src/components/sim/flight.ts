@@ -135,7 +135,7 @@ export class FlightController {
   private readonly reserves = new Set<string>();
   private queue: TimedCommand[] = [];
   private loop: LoopFlight | null = null;
-  /** The drones in the loop, for the trail; a new Set whenever it changes. */
+  /** The drones in the loop; a new Set whenever it changes. */
   private loopIds: ReadonlySet<string> = new Set();
 
   private readonly listeners = new Set<FlightListener>();
@@ -230,7 +230,7 @@ export class FlightController {
     this.loopIdsChanged();
   }
 
-  /** The drones flying the loop right now (repeat mode), for the fading trail. */
+  /** The drones flying the loop right now (repeat mode). */
   looping(): ReadonlySet<string> {
     return this.loopIds;
   }
