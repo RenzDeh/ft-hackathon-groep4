@@ -1,48 +1,16 @@
 import { connection } from "next/server";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
-import { droneTypeSchema } from "@/lib/types";
+import { droneSchema, swarmSchema } from "@/lib/types";
 import { isAdmin, unauthorized } from "../admin/auth";
-import { DEFAULT_BRIDGE_ID, parseSwarmCsv, type CsvError } from "./csv";
+import { parseSwarmCsv } from "./csv";
+import { bridgeIdFor, fail, failRead, failWrite, swarmInputSchema, takenAddresses } from "./db";
 
-const uploadSchema = z.object({
-  name: z.string().trim().min(1, "Give the swarm a name").max(50, "The swarm name is longer than 50 characters"),
-  bridgeId: z.string().trim().min(1).max(50).optional(),
-  csv: z.string().min(1, "The CSV is empty"),
-});
-
-const swarmWithDronesSchema = z.object({
-  id: z.guid(),
-  name: z.string(),
-  bridge_id: z.string().nullable(),
-  created_at: z.string(),
-  drones: z.array(
-    z.object({
-      id: z.guid(),
-      name: z.string(),
-      type: droneTypeSchema,
-      uri: z.string().nullable(),
-    }),
-  ),
+const swarmWithDronesSchema = swarmSchema.extend({
+  drones: z.array(droneSchema.pick({ id: true, name: true, type: true, uri: true })),
 });
 
 export type SwarmWithDrones = z.infer<typeof swarmWithDronesSchema>;
-
-type PgError = { code?: string; message?: string; details?: string };
-
-function readableDbError(error: PgError): string {
-  const text = `${error.message ?? ""} ${error.details ?? ""}`;
-  if (error.code === "23505" && text.includes("swarms_name_key")) return "A swarm with this name already exists";
-  if (error.code === "23505" && text.includes("drones_uri_unique")) return "One of the addresses is already used by a drone in another swarm";
-  if (error.code === "23505" && text.includes("drones_swarm_id_name_key")) return "Two drones in this swarm have the same name";
-  if (error.code === "23514" && text.includes("drones_uri_matches_type")) return "A real drone needs an address and a virtual drone can't have one";
-  if (error.code === "23514") return "A value is not allowed by the database";
-  return "Saving to the database failed";
-}
-
-function fail(status: number, message: string, errors: CsvError[] = []) {
-  return Response.json({ ok: false, message, errors }, { status });
-}
 
 export async function GET() {
   await connection();
@@ -51,7 +19,7 @@ export async function GET() {
     .select("id, name, bridge_id, created_at, drones(id, name, type, uri)")
     .order("name")
     .order("created_at", { referencedTable: "drones" });
-  if (error) return fail(502, readableDbError(error));
+  if (error) return failRead(error);
   const swarms = z.array(swarmWithDronesSchema).safeParse(data);
   if (!swarms.success) return fail(502, "The database returned unexpected data");
   return Response.json({ ok: true, swarms: swarms.data });
@@ -60,38 +28,28 @@ export async function GET() {
 export async function POST(request: Request) {
   if (!(await isAdmin())) return unauthorized();
   const body = await request.json().catch(() => null);
-  const input = uploadSchema.safeParse(body);
+  const input = swarmInputSchema.safeParse(body);
   if (!input.success) return fail(400, input.error.issues[0]?.message ?? "Invalid request");
 
   const csv = parseSwarmCsv(input.data.csv);
   if (!csv.ok) return fail(422, "The CSV has errors", csv.errors);
 
+  // Both checks at once; the name error still comes first.
   const db = supabase();
-  const uris = csv.drones.flatMap((d) => (d.uri ? [d.uri] : []));
-
-  const existingName = await db.from("swarms").select("id").eq("name", input.data.name).maybeSingle();
-  if (existingName.error) return fail(502, readableDbError(existingName.error));
+  const [existingName, taken] = await Promise.all([
+    db.from("swarms").select("id").eq("name", input.data.name).maybeSingle(),
+    takenAddresses(db, input.data.csv, csv.drones),
+  ]);
+  if (existingName.error) return failRead(existingName.error);
   if (existingName.data) return fail(409, "A swarm with this name already exists");
+  if (taken) return taken;
 
-  if (uris.length > 0) {
-    const taken = await db.from("drones").select("uri, name").in("uri", uris);
-    if (taken.error) return fail(502, readableDbError(taken.error));
-    if (taken.data.length > 0) {
-      const errors = taken.data.map((t) => ({
-        line: input.data.csv.split(/\r?\n/).findIndex((l) => l.includes(t.uri as string)) + 1,
-        message: `address ${t.uri} is already used by "${t.name}" in another swarm`,
-      }));
-      return fail(409, "Some addresses are already in use", errors);
-    }
-  }
-
-  const hasReal = csv.drones.some((d) => d.type === "real");
   const swarm = await db
     .from("swarms")
-    .insert({ name: input.data.name, bridge_id: hasReal ? (input.data.bridgeId ?? DEFAULT_BRIDGE_ID) : null })
+    .insert({ name: input.data.name, bridge_id: bridgeIdFor(csv.drones, input.data.bridgeId) })
     .select("id, name, bridge_id, created_at")
     .single();
-  if (swarm.error) return fail(swarm.error.code === "23505" ? 409 : 502, readableDbError(swarm.error));
+  if (swarm.error) return failWrite(swarm.error);
 
   const drones = await db
     .from("drones")
@@ -99,7 +57,7 @@ export async function POST(request: Request) {
     .select("id, name, type, uri");
   if (drones.error) {
     await db.from("swarms").delete().eq("id", swarm.data.id);
-    return fail(drones.error.code === "23505" ? 409 : 502, readableDbError(drones.error));
+    return failWrite(drones.error);
   }
 
   return Response.json({ ok: true, swarm: { ...swarm.data, drones: drones.data } }, { status: 201 });

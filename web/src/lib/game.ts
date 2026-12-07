@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { mockWords } from "./mocks";
 import { supabase } from "./supabase";
-import { maxDrawingDrones } from "./swarm";
 import {
   DEMO_SWARM_ID,
-  gameSettingsSchema,
   playerSchema,
   type GameMessage,
   type GameMode,
@@ -35,43 +33,14 @@ export const defaultSettings: GameSettings = {
   chooseTimeSeconds: 15,
 };
 
-export const MIN_DRONES_SKRIBBL = 10;
 export const MAX_DRONES_FOLLOW = 10;
+/** The drawer picks from this many words; the word list needs at least this many (see words.ts). */
+export const WORD_OPTIONS = 3;
 
-export function droneLimits(mode: GameMode, swarmSize: number): { min: number; max: number } {
-  const max = mode === "skribbl" ? swarmSize : Math.min(MAX_DRONES_FOLLOW, swarmSize);
-  const min = mode === "skribbl" ? MIN_DRONES_SKRIBBL : 1;
-  return { min, max };
-}
-
+/** Skribbl uses the whole swarm, Repeat and Live follow at most MAX_DRONES_FOLLOW. */
 export function clampDroneCount(mode: GameMode, requested: number, swarmSize: number): number {
-  const { max } = droneLimits(mode, swarmSize);
+  const max = mode === "skribbl" ? swarmSize : Math.min(MAX_DRONES_FOLLOW, swarmSize);
   return Math.max(0, Math.min(Math.floor(requested), max));
-}
-
-export type SettingsCheck = { ok: true; settings: GameSettings } | { ok: false; errors: string[] };
-
-/** swarmSize: the drones that can draw (virtual, without reserves). The play area caps it too (swarm.ts). */
-export function checkSettings(input: Partial<GameSettings>, swarmSize: number): SettingsCheck {
-  const merged = { ...defaultSettings, ...input };
-  swarmSize = Math.min(swarmSize, maxDrawingDrones(merged.area, merged.ceilingHeight));
-  const parsed = gameSettingsSchema.safeParse({
-    ...merged,
-    droneCount: clampDroneCount(merged.mode, merged.droneCount, swarmSize),
-  });
-  if (!parsed.success) {
-    return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".") || "settings"}: ${i.message}`) };
-  }
-  const { min } = droneLimits(parsed.data.mode, swarmSize);
-  if (parsed.data.droneCount < min) {
-    return { ok: false, errors: [`droneCount: ${parsed.data.mode} needs at least ${min} drones, only ${parsed.data.droneCount} available`] };
-  }
-  return { ok: true, settings: parsed.data };
-}
-
-export function secondsLeft(endsAt: number | null, now: number = Date.now()): number {
-  if (endsAt === null) return 0;
-  return Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
 
 export function generateGameCode(length = GAME_CODE_LENGTH): string {
@@ -166,16 +135,6 @@ export function addPlayer(state: GameState, input: Player): JoinResult {
   };
 }
 
-export function removePlayer(state: GameState, playerId: string): GameState {
-  if (state.phase !== "lobby") return state;
-  return {
-    ...state,
-    players: state.players.filter((p) => p.id !== playerId),
-    scores: state.scores.filter((s) => s.playerId !== playerId),
-    drawerOrder: state.drawerOrder.filter((id) => id !== playerId),
-  };
-}
-
 /** crypto.randomUUID only exists on https and localhost; a phone on http://<laptop-ip>:3000 has getRandomValues only. */
 export function randomId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -216,7 +175,7 @@ export async function loadWordPool(): Promise<WordPool> {
     if (error) throw error;
     const rows = wordRowsSchema.parse(data);
     const words = [...new Set(rows.map((r) => r.word.toLowerCase()))];
-    if (words.length < 3) throw new Error("Not enough words in the database");
+    if (words.length < WORD_OPTIONS) throw new Error("Not enough words in the database");
     return { words, source: "database" };
   } catch (error) {
     console.warn("Word list from Supabase unavailable, using fallback list", error);
@@ -226,9 +185,9 @@ export async function loadWordPool(): Promise<WordPool> {
 
 export function pickWordOptions(pool: string[], used: string[], random: () => number = Math.random): string[] {
   const fresh = pool.filter((w) => !used.includes(w));
-  const source = fresh.length >= 3 ? [...fresh] : [...pool];
+  const source = fresh.length >= WORD_OPTIONS ? [...fresh] : [...pool];
   const picked: string[] = [];
-  while (picked.length < 3 && source.length > 0) {
+  while (picked.length < WORD_OPTIONS && source.length > 0) {
     picked.push(source.splice(Math.floor(random() * source.length), 1)[0]);
   }
   return picked;
@@ -314,9 +273,8 @@ function beginDrawing(state: GameState, word: string, now: number): Step {
   ]);
 }
 
-export function endRound(state: GameState, reason: RoundEndMessage["reason"]): Step {
-  if (state.phase !== "choosing_word" && state.phase !== "drawing") return done(state);
-  const gameOver = isLastTurn(state);
+/** The turn is over: no timers left, and every screen hears why, the word and the scores. */
+function finishTurn(state: GameState, reason: RoundEndMessage["reason"], gameOver: boolean): Step {
   const next: GameState = { ...state, phase: gameOver ? "game_over" : "round_end", wordOptions: [], chooseEndsAt: null, drawEndsAt: null };
   return done(next, [
     {
@@ -333,25 +291,18 @@ export function endRound(state: GameState, reason: RoundEndMessage["reason"]): S
   ]);
 }
 
+export function endRound(state: GameState, reason: RoundEndMessage["reason"]): Step {
+  if (state.phase !== "choosing_word" && state.phase !== "drawing") return done(state);
+  return finishTurn(state, reason, isLastTurn(state));
+}
+
 /**
  * An emergency stop ends the whole game, not only the turn: the drones stay down and every screen goes to the
  * final scores. Also between two turns (round_end), when the turn itself is already over.
  */
 export function emergencyStop(state: GameState): Step {
   if (state.phase !== "choosing_word" && state.phase !== "drawing" && state.phase !== "round_end") return done(state);
-  return done({ ...state, phase: "game_over", wordOptions: [], chooseEndsAt: null, drawEndsAt: null }, [
-    {
-      to: "all",
-      message: {
-        type: "round_end",
-        round: state.round,
-        word: state.word ?? "",
-        reason: "emergency_stop",
-        scores: sortedScores(state.scores),
-        gameOver: true,
-      },
-    },
-  ]);
+  return finishTurn(state, "emergency_stop", true);
 }
 
 export function nextTurn(state: GameState, wordPool: string[], now: number = Date.now()): Step {
@@ -453,16 +404,23 @@ function handleGuess(state: GameState, playerId: string, text: string, now: numb
   return done(ended.state, [...outgoing, ...ended.outgoing]);
 }
 
+/** Only the drawer changes the drawing, and only while drawing, until they press Done. */
+function acceptsDrawing(state: GameState, drawerId: string): boolean {
+  return state.phase === "drawing" && drawerId === state.drawerId && !state.drawingDone;
+}
+
+/** A stroke arrives in pieces (about 10 a second): a known id gets the new points, a new id is a new line. */
 function handleStroke(state: GameState, msg: StrokeMessage): Step {
-  if (state.phase !== "drawing" || msg.drawerId !== state.drawerId || state.drawingDone) return done(state);
-  const existing = state.strokes.find((s) => s.id === msg.strokeId);
+  if (!acceptsDrawing(state, msg.drawerId)) return done(state);
+  const index = state.strokes.findIndex((s) => s.id === msg.strokeId);
+  if (index !== -1) {
+    const strokes = state.strokes.slice();
+    strokes[index] = { ...strokes[index], points: strokes[index].points.concat(msg.points) };
+    return done({ ...state, strokes });
+  }
   const added = { id: msg.strokeId, color: msg.color, points: msg.points };
-  const strokes = existing
-    ? state.strokes.map((s) => (s.id === msg.strokeId ? { ...s, points: [...s.points, ...msg.points] } : s))
-    : state.settings.mode === "repeat"
-      ? [added]
-      : [...state.strokes, added];
-  return done({ ...state, strokes });
+  // Repeat: one path, a new line replaces the old one.
+  return done({ ...state, strokes: state.settings.mode === "repeat" ? [added] : [...state.strokes, added] });
 }
 
 export function handleMessage(state: GameState, msg: GameMessage, now: number = Date.now()): Step {
@@ -481,7 +439,7 @@ export function handleMessage(state: GameState, msg: GameMessage, now: number = 
     case "stroke_removed":
     case "canvas_cleared":
     case "drawing_done": {
-      if (state.phase !== "drawing" || msg.drawerId !== state.drawerId || state.drawingDone) return done(state);
+      if (!acceptsDrawing(state, msg.drawerId)) return done(state);
       if (msg.type === "drawing_done") return done({ ...state, drawingDone: true });
       if (msg.type === "canvas_cleared") return done({ ...state, strokes: [] });
       return done({ ...state, strokes: state.strokes.filter((s) => s.id !== msg.strokeId) });
@@ -493,8 +451,4 @@ export function handleMessage(state: GameState, msg: GameMessage, now: number = 
     default:
       return done(state);
   }
-}
-
-export function gameReducer(state: GameState, msg: GameMessage, now: number = Date.now()): GameState {
-  return handleMessage(state, msg, now).state;
 }
