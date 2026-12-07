@@ -198,7 +198,15 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       if (!round) return round;
       // Catch-up after a reconnect: the same end again must not restart the end screen or repeat the word.
       if (round.phase === "round_end" && round.round === msg.round) {
-        return { ...round, scores: msg.scores, gameOver: msg.gameOver, endWord: msg.word || round.endWord };
+        // Except an emergency stop between two turns: it ends the game, so its card shows a few seconds first.
+        const stoppedNow = msg.gameOver && !round.gameOver;
+        return {
+          ...round,
+          scores: msg.scores,
+          gameOver: msg.gameOver,
+          endWord: msg.word || round.endWord,
+          ...(stoppedNow ? { endReason: msg.reason, endedAt: now } : {}),
+        };
       }
       const ended: PhoneRound = {
         ...round,

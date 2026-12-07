@@ -22,6 +22,29 @@ const FLUSH_MS = 100;
 const MAX_POINTS = 200;
 /** Only keep a point when the finger moved at least this many CSS pixels. */
 const MIN_MOVE_PX = 3;
+/** The eraser takes every line that passes within this many CSS pixels of the finger. */
+const ERASE_PX = 14;
+
+export type DrawTool = "pen" | "eraser";
+
+type Pos = { x: number; y: number };
+
+/** Distance from p to the segment a–b, all in CSS pixels. */
+function distanceToSegment(p: Pos, a: Pos, b: Pos) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Does the stroke pass within `radius` of p? Points are 0–1, `rect` turns them into CSS pixels. */
+function strokeHits(stroke: Stroke, p: Pos, rect: DOMRect, radius: number) {
+  const px = stroke.points.map((point) => ({ x: point.x * rect.width, y: point.y * rect.height }));
+  if (px.length === 1) return Math.hypot(p.x - px[0].x, p.y - px[0].y) <= radius;
+  for (let i = 1; i < px.length; i++) if (distanceToSegment(p, px[i - 1], px[i]) <= radius) return true;
+  return false;
+}
 
 type Active = { pointerId: number; stroke: Stroke; pending: Point[]; lastX: number; lastY: number };
 
@@ -45,6 +68,8 @@ export function DrawCanvas({
   initialStrokes,
   singleStroke = false,
   onReplace,
+  tool = "pen",
+  onErase,
   ref,
 }: {
   color: string;
@@ -54,6 +79,9 @@ export function DrawCanvas({
   /** One continuous path: a new stroke replaces the old one (reported through `onReplace`). */
   singleStroke?: boolean;
   onReplace?: (strokeIds: string[]) => void;
+  /** "eraser": tapping or dragging over a line removes the whole line (reported through `onErase`). */
+  tool?: DrawTool;
+  onErase?: (strokeIds: string[]) => void;
   maxInk?: number;
   onInkChange?: (used: number) => void;
   disabled?: boolean;
@@ -71,6 +99,10 @@ export function DrawCanvas({
   const onInkRef = useRef(onInkChange);
   const maxInkRef = useRef(maxInk);
   const onReplaceRef = useRef(onReplace);
+  const toolRef = useRef(tool);
+  const onEraseRef = useRef(onErase);
+  /** The pointer that is erasing right now. */
+  const erasingRef = useRef<number | null>(null);
 
   useEffect(() => {
     colorRef.current = color;
@@ -78,7 +110,9 @@ export function DrawCanvas({
     onInkRef.current = onInkChange;
     maxInkRef.current = maxInk;
     onReplaceRef.current = onReplace;
-  }, [color, onStroke, onInkChange, maxInk, onReplace]);
+    toolRef.current = tool;
+    onEraseRef.current = onErase;
+  }, [color, onStroke, onInkChange, maxInk, onReplace, tool, onErase]);
 
   const redraw = useCallback((ctx: CanvasRenderingContext2D, size: { width: number; height: number }) => {
     paintStrokes(ctx, size, strokesRef.current);
@@ -157,8 +191,25 @@ export function DrawCanvas({
     if (active.pending.length >= MAX_POINTS) flush(false);
   }
 
+  /** Removes every line under the finger; the ink they used comes back. */
+  function eraseAt(event: { clientX: number; clientY: number }, rect: DOMRect) {
+    const p = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const hit = strokesRef.current.filter((stroke) => strokeHits(stroke, p, rect, ERASE_PX));
+    if (hit.length === 0) return;
+    strokesRef.current = strokesRef.current.filter((stroke) => !hit.includes(stroke));
+    repaint();
+    onEraseRef.current?.(hit.map((stroke) => stroke.id));
+  }
+
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (disabled || activeRef.current || !event.isPrimary) return;
+    if (disabled || activeRef.current || erasingRef.current !== null || !event.isPrimary) return;
+    if (toolRef.current === "eraser") {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      erasingRef.current = event.pointerId;
+      eraseAt(event, event.currentTarget.getBoundingClientRect());
+      return;
+    }
     if (singleStroke && strokesRef.current.length > 0) {
       const removed = strokesRef.current.map((stroke) => stroke.id);
       strokesRef.current = [];
@@ -181,6 +232,12 @@ export function DrawCanvas({
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (erasingRef.current === event.pointerId) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const events = event.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const e of events.length > 0 ? events : [event.nativeEvent]) eraseAt(e, rect);
+      return;
+    }
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -189,6 +246,10 @@ export function DrawCanvas({
   }
 
   function onPointerEnd(event: PointerEvent<HTMLCanvasElement>) {
+    if (erasingRef.current === event.pointerId) {
+      erasingRef.current = null;
+      return;
+    }
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
     addPoint(active, event, event.currentTarget.getBoundingClientRect());
@@ -208,7 +269,7 @@ export function DrawCanvas({
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
         onContextMenu={(event) => event.preventDefault()}
-        className={cn("absolute inset-0 size-full touch-none select-none", disabled ? "cursor-not-allowed" : "cursor-crosshair")}
+        className={cn("absolute inset-0 size-full touch-none select-none", disabled ? "cursor-not-allowed" : tool === "eraser" ? "cursor-cell" : "cursor-crosshair")}
       />
     </div>
   );

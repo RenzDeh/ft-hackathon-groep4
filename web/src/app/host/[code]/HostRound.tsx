@@ -35,7 +35,6 @@ export function HostRound({
   returnNotice,
   drawerAway = false,
   onEmergencyStop,
-  onContinue,
   badge,
 }: {
   game: GameState;
@@ -50,7 +49,6 @@ export function HostRound({
   /** The drawer's phone is gone; the turn ends soon unless it comes back. */
   drawerAway?: boolean;
   onEmergencyStop: () => void;
-  onContinue: () => void;
   badge: ReactNode;
 }) {
   const nameOf = (id: string | null | undefined) => game.players.find((p) => p.id === id)?.name ?? "Someone";
@@ -118,11 +116,6 @@ export function HostRound({
       className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]"
     >
       Emergency stop
-    </Button>
-  );
-  const continueButton = (
-    <Button variant="primary" onClick={onContinue} className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]">
-      Next round
     </Button>
   );
 
@@ -211,7 +204,8 @@ export function HostRound({
             {droneStatus}
           </p>
           <RoomLink room={room} />
-          {stopped ? game.phase === "round_end" && continueButton : !over && stopButton}
+          {/* A stop ends the game: there is nothing to continue. */}
+          {!stopped && !over && stopButton}
         </div>
       }
       overlay={
@@ -234,7 +228,7 @@ export function HostRound({
               <p role="status" aria-live="polite">
                 {droneStatus}
               </p>
-              {stopped ? game.phase === "round_end" && continueButton : progress.away > 0 && stopButton}
+              {!stopped && progress.away > 0 && stopButton}
             </div>
           </RoundEndCard>
         )

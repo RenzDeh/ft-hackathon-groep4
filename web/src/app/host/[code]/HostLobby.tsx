@@ -49,6 +49,21 @@ const RETURN_TIMEOUT_MS = 30_000;
 const DRAWER_GRACE_MS = 10_000;
 
 /**
+ * An emergency stop ends the whole game, not only the turn: the drones stay down and every screen goes to the
+ * final scores. Also between two turns (round_end), when `endRound` itself changes nothing.
+ */
+function stopGame(state: GameState): Step {
+  if (state.phase !== "choosing_word" && state.phase !== "drawing" && state.phase !== "round_end") return { state, outgoing: [] };
+  const ended = endRound(state.phase === "round_end" ? { ...state, phase: "drawing" } : state, "emergency_stop");
+  return {
+    state: { ...ended.state, phase: "game_over" },
+    outgoing: ended.outgoing.map((out) =>
+      out.message.type === "round_end" ? { ...out, message: { ...out.message, gameOver: true } } : out,
+    ),
+  };
+}
+
+/**
  * What a phone that (re)connects mid-game needs to land in the current phase, in the order the game sent it.
  * Phones ignore what they already know, so sending it on every reconnect is safe. The word only goes to the drawer.
  */
@@ -227,6 +242,8 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
       if (msg.type === "emergency_stop") {
         roomRef.current.send({ type: "emergency_stop", reason: msg.reason ?? "Emergency stop" });
         setStopped(true);
+        dispatch(stopGame);
+        return;
       }
       dispatch((state) => handleMessage(state, msg));
     },
@@ -294,7 +311,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     }
     room.send({ type: "emergency_stop", reason });
     setStopped(true);
-    dispatch((state) => handleMessage(state, { type: "emergency_stop", swarmId, reason }));
+    dispatch(stopGame);
   }
 
   // Space = emergency stop during a round, like the operator tab (not while typing or on a button: space clicks it).
@@ -315,13 +332,6 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [inRound, stopped]);
-
-  function continueAfterStop() {
-    // Fresh drones on their standby spots: the stopped ones landed wherever they were.
-    room.send({ type: "reset" });
-    setStopped(false);
-    dispatch((state) => nextTurn(state, wordPoolRef.current));
-  }
 
   // The drawer's private channel: their 3 words and, once chosen, their word. Sent again when their phone reconnects.
   const inTurn = game.phase === "choosing_word" || game.phase === "drawing";
@@ -438,7 +448,6 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
           returnNotice={returnNotice}
           drawerAway={drawerAway}
           onEmergencyStop={stopEverything}
-          onContinue={continueAfterStop}
           badge={<ConnectionBadge connected={connected} />}
         />
       </>
