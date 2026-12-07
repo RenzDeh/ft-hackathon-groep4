@@ -76,3 +76,15 @@ python main.py
 ```
 
 `MODE=sim` draait zonder drones (`SimDrone`), `MODE=real` gebruikt Crazyflies via cflib (`RealDrone`).
+
+### Verbindingstest met de echte drone
+
+Via de **Crazyradio** (USB-stick) of een micro-USB-kabel die ook data doorgeeft. Onze drone zit op `DRONE_URI=radio://0/82/2M/E7E7E7E701` (niet het standaardadres); krijg je een andere drone en vindt de scan niets, vraag dan zijn adres na. Eenmalig op Windows: Crazyradio (of drone) inpluggen, [Zadig](https://zadig.akeo.ie) openen, Options → List All Devices, **Crazyradio** (of **Crazyflie**) kiezen, driver **libusb-win32** installeren.
+
+```bash
+cd bridge
+.venv\Scripts\activate
+python check_connection.py    # Connected, battery 4.1 V
+```
+
+Het script leest enkel de batterij: de drone stijgt niet op.
