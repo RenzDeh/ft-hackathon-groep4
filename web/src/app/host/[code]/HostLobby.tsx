@@ -28,12 +28,12 @@ import { useChannel } from "@/lib/realtime";
 import { channels, type GameMessage, type GameState, type Player } from "@/lib/types";
 import { loadHostGame, type HostGame } from "../setupStorage";
 import { HostRound } from "./HostRound";
+import { PlayerLinks, type SendToPlayer } from "./PlayerLinks";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const MOCK_JOIN_INTERVAL_MS = 1400;
 const TICK_MS = 500;
 
-function ignore() {}
 
 function noopSubscribe() {
   return () => {};
@@ -96,6 +96,8 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const [game, setGame] = useState<GameState>(() => createGame(code, hostGame.settings));
   const gameRef = useRef(game);
   const sendAllRef = useRef<(msg: GameMessage) => boolean>(() => false);
+  const linksRef = useRef(new Map<string, SendToPlayer>());
+  const [onlineIds, setOnlineIds] = useState<string[]>([]);
   const [starting, setStarting] = useState(false);
   const origin = useOrigin();
   const demoPlayers = useMockPlayers(!REALTIME_READY);
@@ -108,7 +110,19 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     setGame(step.state);
     for (const out of step.outgoing) {
       if (out.to === "all") sendAllRef.current(out.message);
+      else linksRef.current.get(out.to.playerId)?.(out.message);
     }
+  }, []);
+
+  const onLinkChange = useCallback((playerId: string, sendTo: SendToPlayer | null) => {
+    if (sendTo) linksRef.current.set(playerId, sendTo);
+    else linksRef.current.delete(playerId);
+    setOnlineIds((ids) => {
+      const has = ids.includes(playerId);
+      if (sendTo && !has) return [...ids, playerId];
+      if (!sendTo && has) return ids.filter((id) => id !== playerId);
+      return ids;
+    });
   }, []);
 
   const onMessage = useCallback((msg: GameMessage) => dispatch((state) => handleMessage(state, msg)), [dispatch]);
@@ -116,22 +130,20 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const { send, connected, players: presence } = useChannel(REALTIME_READY ? channels.game(code) : null, onMessage, {
     presence: { id: `host-${code}`, name: hostGame.hostName, role: "host" },
   });
-  // The drawer's pick arrives here, so guessers never receive the word.
+  // The drawer's pick and every guess arrive here, so guessers never receive the word.
   useChannel(REALTIME_READY ? channels.host(code) : null, onMessage);
 
   useEffect(() => {
     sendAllRef.current = send;
   }, [send]);
 
-  // Private channel of the current drawer: their 3 words and, once chosen, their word.
+  // The drawer's private channel: their 3 words and, once chosen, their word. Sent again when their phone reconnects.
   const inTurn = game.phase === "choosing_word" || game.phase === "drawing";
-  const drawerChannel = REALTIME_READY && inTurn && game.drawerId ? channels.player(code, game.drawerId) : null;
-  const drawer = useChannel(drawerChannel, ignore);
-  const drawerOnline = drawer.connected && drawer.players.some((p) => p.id === game.drawerId);
-  const sendDrawer = drawer.send;
+  const drawerOnline = game.drawerId !== null && onlineIds.includes(game.drawerId);
 
   useEffect(() => {
-    if (!drawerOnline || !game.drawerId) return;
+    const sendDrawer = game.drawerId ? linksRef.current.get(game.drawerId) : undefined;
+    if (!drawerOnline || !game.drawerId || !sendDrawer) return;
     if (game.phase === "choosing_word" && game.chooseEndsAt !== null) {
       sendDrawer({
         type: "start_round",
@@ -148,7 +160,6 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     }
   }, [
     drawerOnline,
-    sendDrawer,
     game.phase,
     game.round,
     game.settings.rounds,
@@ -186,7 +197,14 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     setStarting(false);
   }
 
-  if (game.phase !== "lobby") return <HostRound game={game} />;
+  if (game.phase !== "lobby") {
+    return (
+      <>
+        {REALTIME_READY && <PlayerLinks code={code} playerIds={game.players.map((p) => p.id)} onChange={onLinkChange} />}
+        <HostRound game={game} />
+      </>
+    );
+  }
 
   return (
     <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-36 sm:px-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10 lg:py-10">

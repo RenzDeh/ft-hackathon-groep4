@@ -21,6 +21,10 @@ export type PhoneRound = {
   drawingDone: boolean;
   scores: Score[];
   guessedIds: string[];
+  /** Points each player got this round (for "You got it! +120"). */
+  gains: Record<string, number>;
+  /** Last thing each player said, shown ±3 s as a bubble next to their name. */
+  bubbles: Record<string, { id: string; text: string }>;
   /** Chat lines with player ids; the screen fills in the names. */
   feed: (Omit<ChatLine, "name"> & { playerId?: string })[];
 };
@@ -31,8 +35,12 @@ function secondsUntil(endsAt: number, now: number) {
   return Math.max(1, Math.round((endsAt - now) / 1000));
 }
 
-function addLine(round: PhoneRound, line: PhoneRound["feed"][number]): PhoneRound["feed"] {
-  return [...round.feed, line].slice(-MAX_FEED);
+function addLine(round: PhoneRound, line: Omit<PhoneRound["feed"][number], "id">, now: number): PhoneRound["feed"] {
+  return [...round.feed, { ...line, id: `${now}-${round.feed.length}-${Math.random().toString(36).slice(2, 6)}` }].slice(-MAX_FEED);
+}
+
+function withLine(round: PhoneRound, line: Omit<PhoneRound["feed"][number], "id">, now: number): PhoneRound {
+  return { ...round, feed: addLine(round, line, now) };
 }
 
 export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, now: number = Date.now()): PhoneRound | null {
@@ -41,7 +49,7 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       const same = round !== null && round.round === msg.round && round.drawerId === msg.drawerId;
       if (same && round.phase === "choosing") return { ...round, wordOptions: msg.wordOptions ?? round.wordOptions };
       if (same) return round;
-      return {
+      const fresh: PhoneRound = {
         round: msg.round,
         totalRounds: msg.totalRounds,
         drawerId: msg.drawerId,
@@ -59,8 +67,11 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         drawingDone: false,
         scores: round?.scores ?? [],
         guessedIds: [],
+        gains: {},
+        bubbles: {},
         feed: round?.feed ?? [],
       };
+      return withLine(fresh, { playerId: msg.drawerId, text: "is drawing now", tone: "system" }, now);
     }
     case "word_chosen": {
       if (!round || msg.drawerId !== round.drawerId) return round;
@@ -92,28 +103,32 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       return { ...round, strokes: round.strokes.filter((s) => s.id !== msg.strokeId) };
     }
     case "guess": {
+      // Guesses only come from the host (with a verdict); a raw guess from a phone is ignored.
       if (!round || !msg.verdict) return round;
-      return {
-        ...round,
-        feed: addLine(round, {
-          id: `${now}-${round.feed.length}`,
-          playerId: msg.playerId,
-          text: msg.text,
-          tone: msg.verdict === "close" ? "close" : "default",
-        }),
-      };
+      if (msg.verdict === "close") return withLine(round, { text: `'${msg.text}' is close!`, tone: "close" }, now);
+      // A guess from someone who already guessed only reaches the others who know the word.
+      const insider = round.guessedIds.includes(msg.playerId);
+      const next = withLine(round, { playerId: msg.playerId, text: msg.text, tone: insider ? "insider" : "default" }, now);
+      return { ...next, bubbles: { ...round.bubbles, [msg.playerId]: { id: `${now}-${msg.text}`, text: msg.text } } };
     }
     case "correct_guess": {
       if (!round) return round;
+      const next = withLine(round, { playerId: msg.playerId, text: "guessed the word!", tone: "correct" }, now);
       return {
-        ...round,
+        ...next,
         scores: msg.scores,
         guessedIds: [...new Set([...round.guessedIds, msg.playerId])],
-        feed: addLine(round, { id: `${now}-${round.feed.length}`, playerId: msg.playerId, text: "guessed the word!", tone: "correct" }),
+        gains: { ...round.gains, [msg.playerId]: msg.points },
+        bubbles: { ...round.bubbles, [msg.playerId]: { id: `${now}-correct`, text: "Guessed it!" } },
       };
     }
-    case "round_end":
-      return round ? { ...round, phase: "round_end", wordOptions: [], endWord: msg.word, scores: msg.scores } : round;
+    case "player_join":
+      return round ? withLine(round, { text: `${msg.player.name} joined`, tone: "system" }, now) : round;
+    case "round_end": {
+      if (!round) return round;
+      const ended: PhoneRound = { ...round, phase: "round_end", wordOptions: [], endWord: msg.word, scores: msg.scores };
+      return msg.word ? withLine(ended, { text: `The word was ${msg.word}`, tone: "system" }, now) : ended;
+    }
     default:
       return round;
   }

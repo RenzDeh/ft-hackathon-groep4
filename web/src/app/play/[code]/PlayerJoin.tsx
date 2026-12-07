@@ -11,6 +11,7 @@ import { Avatar } from "@/components/ui/PlayerChip";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   MAX_PLAYERS,
+  checkGuess,
   getOrCreatePlayerId,
   isNameTaken,
   isValidGameCode,
@@ -28,6 +29,8 @@ import { applyRoundMessage, type PhoneRound } from "./round";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const NAME_MAX = 20;
+/** The word behind `mockStrokes` in "Watch a demo drawing". */
+const DEMO_WORD = "house";
 /** How long we wait for the host screen to show up in the channel before saying the game doesn't exist. */
 const HOST_WAIT_MS = 5000;
 /** How long we try to connect before saying there is no connection. */
@@ -125,13 +128,38 @@ function PlayerGame({ code }: { code: string }) {
     [send],
   );
 
+  const sendGuess = useCallback(
+    (text: string) => {
+      if (!me) return;
+      if (REALTIME_READY) {
+        // To the host only: a raw guess may be the word, so it never goes to the other phones.
+        sendHost({ type: "guess", playerId: me.id, text });
+        return;
+      }
+      // Demo: the mock drawing is a house.
+      const verdict = checkGuess(text, DEMO_WORD);
+      setRound((current) => {
+        if (!current) return current;
+        if (verdict === "correct") {
+          const scores = [...current.scores.filter((s) => s.playerId !== me.id), { playerId: me.id, score: 320 }];
+          return applyRoundMessage(current, { type: "correct_guess", playerId: me.id, points: 320, scores });
+        }
+        const echoed = applyRoundMessage(current, { type: "guess", playerId: me.id, text, verdict: "wrong" });
+        return verdict === "close"
+          ? applyRoundMessage(echoed, { type: "guess", playerId: me.id, text, verdict: "close" })
+          : echoed;
+      });
+    },
+    [me, sendHost],
+  );
+
   /** Demo mode only: watch a mock drawing as a guesser. */
   function demoWatch() {
     const drawer = mockPlayers[1];
     const now = Date.now();
     const messages: GameMessage[] = [
       { type: "start_round", round: 1, totalRounds: mockSettings.rounds, drawerId: drawer.id, chooseEndsAt: now, droneCount: mockSettings.droneCount },
-      { type: "word_chosen", drawerId: drawer.id, hint: wordHint("house"), drawEndsAt: now + mockSettings.drawTimeSeconds * 1000 },
+      { type: "word_chosen", drawerId: drawer.id, hint: wordHint(DEMO_WORD), drawEndsAt: now + mockSettings.drawTimeSeconds * 1000 },
       ...mockStrokes.map((stroke): GameMessage => ({
         type: "stroke",
         drawerId: drawer.id,
@@ -191,6 +219,7 @@ function PlayerGame({ code }: { code: string }) {
         onPick={pick}
         onStroke={sendStroke}
         onDrawingEdit={sendDrawingEdit}
+        onGuess={sendGuess}
       />
     );
   }
