@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
+import { missingServiceKey, supabaseService } from "@/lib/supabaseServer";
 import { isAdmin, unauthorized } from "../admin/auth";
 import { INVALID_WORD_MESSAGE, isValidWord, MAX_WORDS_PER_REQUEST, normalizeWord, wordRowSchema } from "./words";
 
@@ -45,8 +46,11 @@ export async function POST(request: Request) {
   const unique = [...new Set(normalized)];
   if (unique.length === 0) return fail(400, "Add at least one word");
 
+  // Writes need the service_role key: the anon key may only read.
+  const db = supabaseService();
+  if (!db) return missingServiceKey();
   // Words that already exist are skipped, not an error.
-  const { data, error } = await supabase()
+  const { data, error } = await db
     .from("words")
     .upsert(
       unique.map((word) => ({ word })),
@@ -68,7 +72,9 @@ export async function DELETE(request: Request) {
   const input = deleteSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return fail(400, input.error.issues[0]?.message ?? "Invalid request");
 
-  const { data, error } = await supabase().from("words").delete().in("id", input.data.ids).select("id");
+  const db = supabaseService();
+  if (!db) return missingServiceKey();
+  const { data, error } = await db.from("words").delete().in("id", input.data.ids).select("id");
   if (error) return fail(502, "Deleting from the database failed");
   return Response.json({ ok: true, deleted: data.length });
 }

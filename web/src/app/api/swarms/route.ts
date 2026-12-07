@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
+import { missingServiceKey, supabaseService } from "@/lib/supabaseServer";
 import { droneTypeSchema } from "@/lib/types";
 import { isAdmin, unauthorized } from "../admin/auth";
 import { DEFAULT_BRIDGE_ID, parseSwarmCsv, type CsvError } from "./csv";
@@ -66,7 +67,9 @@ export async function POST(request: Request) {
   const csv = parseSwarmCsv(input.data.csv);
   if (!csv.ok) return fail(422, "The CSV has errors", csv.errors);
 
-  const db = supabase();
+  // Writes need the service_role key: the anon key may only read.
+  const db = supabaseService();
+  if (!db) return missingServiceKey();
   const uris = csv.drones.flatMap((d) => (d.uri ? [d.uri] : []));
 
   const existingName = await db.from("swarms").select("id").eq("name", input.data.name).maybeSingle();

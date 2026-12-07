@@ -18,7 +18,7 @@ import {
   tick,
   type Step,
 } from "@/lib/game";
-import { useChannel } from "@/lib/realtime";
+import { useChannel, useHostAccess } from "@/lib/realtime";
 import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 import { channels, parseSwarmMessage, type GameMessage, type GameState, type Player, type SwarmMessage } from "@/lib/types";
 import { applyRoundMessage, type PhoneRound } from "../../play/[code]/round";
@@ -84,6 +84,9 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const [returnNotice, setReturnNotice] = useState<string | null>(null);
   const wordPoolRef = useRef<string[]>([]);
   const swarmId = hostGame.settings.swarmId;
+  // Claim the code (and swarm) first: the private channels only let this screen in as host after that.
+  const access = useHostAccess(code, swarmId);
+  const live = SUPABASE_CONFIGURED && access === "ok";
 
   /** Runs one step of the game logic on the latest state and broadcasts what it says to everyone. */
   const dispatch = useCallback((run: (state: GameState) => Step) => {
@@ -158,11 +161,11 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     [dispatch],
   );
 
-  const { send, connected, players: presence } = useChannel(SUPABASE_CONFIGURED ? channels.game(code) : null, onMessage, {
+  const { send, connected, players: presence } = useChannel(live ? channels.game(code) : null, onMessage, {
     presence: { id: `host-${code}`, name: hostGame.hostName, role: "host" },
   });
   // The drawer's pick and every guess arrive here, so guessers never receive the word.
-  useChannel(SUPABASE_CONFIGURED ? channels.host(code) : null, onMessage);
+  useChannel(live ? channels.host(code) : null, onMessage);
 
   // An emergency stop from the operator tab or the bridge arrives on the swarm channel: stop the game too.
   const onSwarmMessage = useCallback(
@@ -175,7 +178,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   // The bridge listens here: an emergency stop also lands the real drone. The host's Presence here announces
   // the game, so /admin/sim finds the running game of a swarm and shows it without a code, with its play area
   // and drones (also right after a refresh of the sim, before the next round starts).
-  const { send: sendSwarm } = useChannel<SwarmMessage>(SUPABASE_CONFIGURED ? channels.swarm(swarmId) : null, onSwarmMessage, {
+  const { send: sendSwarm } = useChannel<SwarmMessage>(live ? channels.swarm(swarmId) : null, onSwarmMessage, {
     parse: parseSwarmMessage,
     presence: {
       id: `host-${code}`,
@@ -338,6 +341,8 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     router.push(setupPath(code));
   }
 
+  if (access === "denied") return <MissingGame code={code} taken />;
+
   if (game.phase === "game_over" && finalScreen) {
     return (
       <HostGameOver
@@ -354,7 +359,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   if (game.phase !== "lobby") {
     return (
       <>
-        {SUPABASE_CONFIGURED && <PlayerLinks code={code} playerIds={game.players.map((p) => p.id)} onChange={onLinkChange} />}
+        {live && <PlayerLinks code={code} playerIds={game.players.map((p) => p.id)} onChange={onLinkChange} />}
         <HostRound
           game={game}
           view={view}
