@@ -18,6 +18,8 @@ import { applyCommand } from "./flight";
 /** No telemetry for this long: the bridge is gone, the real drone counts as not connected. */
 export const BRIDGE_TIMEOUT_MS = 3000;
 
+const NO_DRONES: SwarmDrone[] = [];
+
 /**
  * connected: telemetry came in the last few seconds. waiting: the channel is
  * open, but no bridge sends telemetry. offline: no Realtime (no Supabase), the sim runs alone.
@@ -51,12 +53,18 @@ export function useSwarmLink({
   swarmId,
   drones,
   onLog,
+  swarm: givenSwarm,
 }: {
   swarmId: string;
   /** The rows of the swarm, e.g. from useSwarmDrones. */
   drones: Drone[];
   /** Where the low battery lines go (drone_logs). */
   onLog?: (entry: DroneLogInput) => void;
+  /**
+   * Link a swarm that already exists (e.g. the room page's, made without `send`), instead of making one.
+   * Its real drone then gets telemetry from the bridge, but its commands stay on this screen.
+   */
+  swarm?: SwarmDrone[];
 }): SwarmLink {
   const swarmRef = useRef<SwarmDrone[]>([]);
   const lastTelemetry = useRef(0);
@@ -91,13 +99,15 @@ export function useSwarmLink({
     parse: parseSwarmMessage,
   });
 
-  const swarm = useMemo(() => {
+  const ownSwarm = useMemo(() => {
+    if (givenSwarm) return null;
     // A low battery: log it, and a drone that lands on an empty battery hands its point to a reserve.
     const list: SwarmDrone[] = [];
     const onEvent = (event: DroneEvent) => handleDroneEvent(list, event, { swarmId, log: onLog });
     list.push(...createSwarm(drones, { send, onEvent }));
     return list;
-  }, [drones, send, swarmId, onLog]);
+  }, [givenSwarm, drones, send, swarmId, onLog]);
+  const swarm = givenSwarm ?? ownSwarm ?? NO_DRONES;
   useEffect(() => {
     swarmRef.current = swarm;
     signals.clear();

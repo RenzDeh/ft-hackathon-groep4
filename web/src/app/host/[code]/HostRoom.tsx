@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { SwarmSim } from "@/components/sim/SwarmSim";
+import { SwarmConsole } from "@/components/sim/SwarmConsole";
+import { useSwarmLink } from "@/components/sim/useSwarmLink";
 import { buttonClasses } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { emergencyStop } from "@/lib/drone";
-import type { Stroke } from "@/lib/types";
+import type { Drone, Stroke } from "@/lib/types";
 import { loadHostGame } from "../setupStorage";
 import { useHostLink, type RoomProgress, type ToRoom } from "./roomLink";
 import { useReportProgress, useRoomSwarm } from "./useRoomSwarm";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const NO_STROKES: Stroke[] = [];
+const NO_ROWS: Drone[] = [];
 
 function noopSubscribe() {
   return () => {};
@@ -57,10 +59,15 @@ function Room({ code, swarmId }: { code: string; swarmId: string }) {
   const report = useRef<(progress: RoomProgress) => void>(() => {});
   const startReturn = useReportProgress(sim.swarm, (progress) => report.current(progress));
 
+  // The room's swarm on `swarm:{swarmId}`: the real drone gets LIVE status, battery and signal from the bridge.
+  // Its commands still stay here (useRoomSwarm makes the swarm without `send`).
+  const link = useSwarmLink({ swarmId, drones: sim.drones ?? NO_ROWS, onLog: sim.onLog, swarm: sim.swarm });
+
   const send = useHostLink(code, (msg: ToRoom) => {
     setHostSeen(true);
     if (msg.type === "emergency_stop") {
-      emergencyStop(sim.swarm, { swarmId, log: sim.onLog }, msg.reason);
+      // Whoever pressed the stop logged it. Pressed here (operator tab), the drones are already landing.
+      if (!sim.swarm.some((drone) => drone.stopped)) emergencyStop(sim.swarm, { swarmId }, msg.reason);
       return;
     }
     if (msg.type === "reset") {
@@ -81,13 +88,14 @@ function Room({ code, swarmId }: { code: string; swarmId: string }) {
   return (
     <main className="relative h-dvh w-full overflow-hidden">
       {sim.drones ? (
-        <SwarmSim
+        // Operator button and emergency stop (also the space bar) in the toolbar; the operator tab opens next to the view.
+        <SwarmConsole
+          link={link}
           drones={sim.drones}
-          swarm={sim.swarm}
           strokes={flight.strokes}
           onLog={sim.onLog}
           variant="host"
-          interactive
+          onEmergencyStop={(msg) => send({ type: "emergency_stop", reason: msg.reason ?? "Emergency stop pressed in the room" })}
         />
       ) : (
         <p role="status" className="grid h-full place-items-center text-body-lg text-on-sky-muted">

@@ -106,7 +106,13 @@ export function HostRound({
   }));
 
   const stopButton = (
-    <Button variant="danger" onClick={onEmergencyStop} className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]">
+    <Button
+      variant="danger"
+      onClick={onEmergencyStop}
+      aria-keyshortcuts="Space"
+      title="Emergency stop: land every drone (Space)"
+      className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]"
+    >
       Emergency stop
     </Button>
   );
