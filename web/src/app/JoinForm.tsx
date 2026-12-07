@@ -66,7 +66,8 @@ export function JoinForm() {
           enterKeyHint="go"
           maxLength={CODE_LENGTH}
           aria-describedby="game-code-hint"
-          className="absolute inset-0 h-full w-full cursor-text bg-transparent text-transparent caret-transparent outline-none selection:bg-transparent"
+          // `!`: the global :focus-visible ring would wrap all 5 tiles; the active tile shows the focus ring instead.
+          className="absolute inset-0 h-full w-full cursor-text bg-transparent text-transparent caret-transparent outline-none! selection:bg-transparent"
         />
       </div>
       <p id="game-code-hint" className="text-body text-ink-muted">
