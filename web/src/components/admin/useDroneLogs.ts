@@ -8,7 +8,7 @@ import { droneLogSchema, type DroneLog } from "@/lib/types";
 export const MAX_LOGS = 50;
 
 /** Without these the app runs on mock data (see web/.env.example). */
-const SUPABASE_CONFIGURED = Boolean(
+export const SUPABASE_CONFIGURED = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
 );
 

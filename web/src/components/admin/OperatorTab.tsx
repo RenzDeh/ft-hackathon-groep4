@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
-import { LOW_BATTERY, type SwarmDrone } from "@/lib/drone";
-import type { Drone, DroneLog } from "@/lib/types";
+import { LOW_BATTERY, type DroneLogInput, type SwarmDrone } from "@/lib/drone";
+import type { Drone, DroneLog, EmergencyStopMessage } from "@/lib/types";
 import { AdminStatusBadge, type AdminStatusTone } from "./AdminStatusBadge";
 import { DroneLogList } from "./DroneLogList";
 import { DroneTile, type DroneTileData } from "./DroneTile";
+import { EmergencyStopBar, EmergencyStopButton, useEmergencyStop } from "./EmergencyStop";
 import { adminFonts } from "./fonts";
 import { mergeLogs, useDroneLogs, type DroneLogsStatus } from "./useDroneLogs";
 
@@ -26,6 +27,15 @@ export type OperatorTabProps = {
   logs?: DroneLog[];
   /** `host` sizes everything for a projector, `admin` for a work screen. */
   variant?: "host" | "admin";
+  /**
+   * The `emergency_stop` message after the stop button: send it with `useChannel` on `swarm:{swarmId}`
+   * (bridge) and `game:{code}` (game.ts ends the round). The sim's drones already land by themselves.
+   */
+  onEmergencyStop?: (msg: EmergencyStopMessage) => void;
+  /** Where the stop's log lines go. Default: the drone_logs table, when Supabase is set up. */
+  onLog?: (entry: DroneLogInput) => void;
+  /** The space bar stops too. Default: on the host screen. Only one stop per screen should listen. */
+  hotkey?: boolean;
   /** Extra controls at the right of the header, e.g. a Close button when the tab opens as a panel. */
   actions?: ReactNode;
   className?: string;
@@ -109,10 +119,15 @@ export function OperatorTab({
   swarm,
   logs: extraLogs,
   variant = "admin",
+  onEmergencyStop,
+  onLog,
+  hotkey,
   actions,
   className,
 }: OperatorTabProps) {
   const large = variant === "host";
+  const listen = hotkey ?? large;
+  const stop = useEmergencyStop({ swarmId, swarm, onEmergencyStop, onLog, hotkey: listen });
   const { logs: dbLogs, status: logsStatus } = useDroneLogs(swarmId);
   const logs = useMemo(() => mergeLogs(dbLogs, extraLogs ?? []), [dbLogs, extraLogs]);
 
@@ -145,7 +160,14 @@ export function OperatorTab({
     >
       <header className="flex shrink-0 flex-col gap-2 border-b border-line bg-surface-raised px-4 py-3">
         <div className="flex min-h-tap-min items-center justify-between gap-3">
-          <h2 className={large ? "text-heading-2" : "text-heading-3"}>Operator</h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className={large ? "text-heading-2" : "text-heading-3"}>Operator</h2>
+            {stop.active && (
+              <AdminStatusBadge tone="danger" large={large}>
+                Stopped
+              </AdminStatusBadge>
+            )}
+          </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>
         <dl className={cn("flex flex-wrap gap-x-5 gap-y-1", large ? "text-body-lg" : "text-label")}>
@@ -155,6 +177,18 @@ export function OperatorTab({
           <Count label="Crashed" value={counts.crashed} tone={counts.crashed > 0 ? "text-danger" : undefined} />
         </dl>
       </header>
+
+      {/* The stop always stays in view: it does not scroll with the drones. */}
+      <div className="flex shrink-0 items-center gap-4 border-b border-line px-4 py-3">
+        {stop.active ? (
+          <EmergencyStopBar landing={stop.landing} total={swarm.length} onResume={stop.resume} large={large} className="flex-1" />
+        ) : (
+          <p className={cn("min-w-0 flex-1 text-ink-muted", large ? "text-body-lg" : "text-body")}>
+            One tap lands every drone, the virtual ones and the real one.{listen && " Or press Space."}
+          </p>
+        )}
+        <EmergencyStopButton onStop={stop.stop} hotkey={listen} />
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* Narrow: real drone, logs, virtual drones. Wide: the drones on the left, the logs next to them. */}

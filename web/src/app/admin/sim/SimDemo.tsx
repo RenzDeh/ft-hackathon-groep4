@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
+import { EmergencyStop } from "@/components/admin/EmergencyStop";
 import { OperatorTab } from "@/components/admin/OperatorTab";
 import { cn } from "@/components/ui/cn";
 import { crashRandomDrone } from "@/components/sim/flight";
@@ -159,6 +160,17 @@ export function SimDemo() {
     // The sim fills the screen; the operator tab opens as a panel over the right side (all of it on a phone).
     <div className="relative h-dvh">
       <SwarmSim drones={mockDrones} swarm={swarm} strokes={strokes} onLog={log} toolbarActions={demo} />
+      {/* The stop stays in view while the operator tab is closed; the tab has its own. Space works here. */}
+      <EmergencyStop
+        swarmId={mockSwarm.id}
+        swarm={swarm}
+        onLog={log}
+        hotkey={!operatorOpen}
+        className={cn(
+          "absolute right-4 bottom-4 left-4 z-10 sm:left-auto sm:w-96",
+          operatorOpen && "hidden",
+        )}
+      />
       {/* Stays mounted while closed, so the logs keep coming in. */}
       <div
         id={operatorId}
@@ -170,6 +182,8 @@ export function SimDemo() {
           drones={mockDrones}
           swarm={swarm}
           logs={logs}
+          onLog={log}
+          hotkey={operatorOpen}
           actions={
             <AdminButton ref={closeOperator} variant="ghost" onClick={() => setOperatorOpen(false)}>
               Close
