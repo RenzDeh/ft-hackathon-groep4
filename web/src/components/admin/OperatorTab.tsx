@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 import { LOW_BATTERY, type DroneLogInput, type SwarmDrone } from "@/lib/drone";
 import type { Drone, DroneLog, EmergencyStopMessage } from "@/lib/types";
+import type { BridgeStatus } from "@/components/sim/useSwarmLink";
 import { AdminStatusBadge, type AdminStatusTone } from "./AdminStatusBadge";
 import { DroneLogList } from "./DroneLogList";
 import { DroneTile, type DroneTileData } from "./DroneTile";
@@ -23,6 +24,10 @@ export type OperatorTabProps = {
    * same array to `SwarmSim`. The tab reads them twice a second, so no React state per frame.
    */
   swarm: SwarmDrone[];
+  /** Signal strength per real drone (`SwarmLink.signals` from useSwarmLink), read with the tiles. */
+  signals?: ReadonlyMap<string, number>;
+  /** Is a bridge sending telemetry (`SwarmLink.bridge`)? Leave out when there is no channel. */
+  bridge?: BridgeStatus;
   /** Log lines that are not in the database (e.g. the mock demo), shown with the drone_logs rows. */
   logs?: DroneLog[];
   /** `host` sizes everything for a projector, `admin` for a work screen. */
@@ -54,7 +59,14 @@ function reservesFromLogs(logs: DroneLog[], names: Map<string, string>) {
   return reserves;
 }
 
-function readTiles(swarm: SwarmDrone[], drones: Drone[], reserves: Map<string, string>): DroneTileData[] {
+const NO_SIGNALS: ReadonlyMap<string, number> = new Map();
+
+function readTiles(
+  swarm: SwarmDrone[],
+  drones: Drone[],
+  reserves: Map<string, string>,
+  signals: ReadonlyMap<string, number>,
+): DroneTileData[] {
   const rows = new Map(drones.map((d) => [d.id, d]));
   return swarm.map((drone) => ({
     id: drone.id,
@@ -64,7 +76,7 @@ function readTiles(swarm: SwarmDrone[], drones: Drone[], reserves: Map<string, s
     status: drone.status,
     battery: Math.round(drone.battery * 100) / 100,
     height: Math.round(Math.max(0, drone.position[1]) * 10) / 10,
-    signal: null,
+    signal: signals.get(drone.id) ?? null,
     stopped: drone.stopped,
     reserveName: reserves.get(drone.id) ?? null,
   }));
@@ -87,19 +99,30 @@ function reuse(previous: DroneTileData[], fresh: DroneTileData[]) {
  * The drones are plain objects that the sim changes every frame without React:
  * twice a second the tab reads them again. A tile only renders when its values changed.
  */
-function useTiles(swarm: SwarmDrone[], drones: Drone[], reserves: Map<string, string>) {
-  const [tiles, setTiles] = useState(() => readTiles(swarm, drones, reserves));
+function useTiles(
+  swarm: SwarmDrone[],
+  drones: Drone[],
+  reserves: Map<string, string>,
+  signals: ReadonlyMap<string, number>,
+) {
+  const [tiles, setTiles] = useState(() => readTiles(swarm, drones, reserves, signals));
   useEffect(() => {
-    const refresh = () => setTiles((previous) => reuse(previous, readTiles(swarm, drones, reserves)));
+    const refresh = () => setTiles((previous) => reuse(previous, readTiles(swarm, drones, reserves, signals)));
     const first = window.setTimeout(refresh, 0);
     const id = window.setInterval(refresh, REFRESH_MS);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(id);
     };
-  }, [swarm, drones, reserves]);
+  }, [swarm, drones, reserves, signals]);
   return tiles;
 }
+
+const BRIDGE_STATUS: Record<BridgeStatus, { tone: AdminStatusTone; label: string }> = {
+  connected: { tone: "success", label: "Bridge connected" },
+  waiting: { tone: "warning", label: "No bridge" },
+  offline: { tone: "neutral", label: "Sim only" },
+};
 
 const LOGS_STATUS: Record<DroneLogsStatus, { tone: AdminStatusTone; label: string }> = {
   live: { tone: "success", label: "Live" },
@@ -117,6 +140,8 @@ export function OperatorTab({
   swarmId,
   drones,
   swarm,
+  signals = NO_SIGNALS,
+  bridge,
   logs: extraLogs,
   variant = "admin",
   onEmergencyStop,
@@ -133,7 +158,7 @@ export function OperatorTab({
 
   const names = useMemo(() => new Map(swarm.map((d) => [d.id, d.name])), [swarm]);
   const reserves = useMemo(() => reservesFromLogs(logs, names), [logs, names]);
-  const tiles = useTiles(swarm, drones, reserves);
+  const tiles = useTiles(swarm, drones, reserves, signals);
   const real = tiles.filter((t) => t.type === "real");
   const virtual = tiles.filter((t) => t.type === "virtual");
 
@@ -194,7 +219,17 @@ export function OperatorTab({
         {/* Narrow: real drone, logs, virtual drones. Wide: the drones on the left, the logs next to them. */}
         <div className="grid gap-6 p-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] @4xl:grid-rows-[auto_1fr] @4xl:p-6">
           {real.length > 0 && (
-            <Group title={real.length === 1 ? "Real drone" : `Real drones · ${real.length}`} large={large}>
+            <Group
+              title={real.length === 1 ? "Real drone" : `Real drones · ${real.length}`}
+              large={large}
+              aside={
+                bridge && (
+                  <AdminStatusBadge tone={BRIDGE_STATUS[bridge].tone} large={large}>
+                    {BRIDGE_STATUS[bridge].label}
+                  </AdminStatusBadge>
+                )
+              }
+            >
               <ul className={grid}>
                 {real.map((tile) => (
                   <DroneTile key={tile.id} drone={tile} large={large} />

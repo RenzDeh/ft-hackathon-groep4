@@ -189,30 +189,3 @@ export function EmergencyStopBar({
     </div>
   );
 }
-
-/**
- * Button and bar together, e.g. floating over the sim or in a corner of the
- * host screen, so the stop stays in view while the operator tab is closed.
- */
-export function EmergencyStop({
-  large = false,
-  className,
-  ...options
-}: EmergencyStopOptions & { large?: boolean; className?: string }) {
-  const { active, landing, stop, resume } = useEmergencyStop(options);
-  return (
-    // Only the button and the bar take clicks: the rest of the box lets them through (e.g. to the sim under it).
-    <div className={cn("pointer-events-none flex flex-col items-end gap-3 *:pointer-events-auto", className)}>
-      {active && (
-        <EmergencyStopBar
-          landing={landing}
-          total={options.swarm.length}
-          onResume={resume}
-          large={large}
-          className="w-full max-w-sm"
-        />
-      )}
-      <EmergencyStopButton onStop={stop} hotkey={options.hotkey} />
-    </div>
-  );
-}

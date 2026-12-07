@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function SimPreviewPage() {
   return (
     // The sim fills the screen; the operator tab and the demo controls sit behind buttons in its toolbar.
-    <main>
+    <main className="h-dvh">
       <h1 className="sr-only">Sim and operator tab with the mock swarm</h1>
       <SimDemo />
     </main>

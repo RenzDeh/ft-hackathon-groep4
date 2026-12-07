@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
-import { EmergencyStop } from "@/components/admin/EmergencyStop";
-import { OperatorTab } from "@/components/admin/OperatorTab";
 import { cn } from "@/components/ui/cn";
 import { crashRandomDrone } from "@/components/sim/flight";
-import { SwarmSim } from "@/components/sim/SwarmSim";
-import { createSwarm, type DroneLogInput } from "@/lib/drone";
-import { mockDrones, mockStrokes, mockSwarm } from "@/lib/mocks";
-import type { DroneLog, Stroke } from "@/lib/types";
+import { SwarmConsole } from "@/components/sim/SwarmConsole";
+import { useSwarmDrones } from "@/components/sim/useSwarmDrones";
+import { useSwarmLink, type SwarmLink } from "@/components/sim/useSwarmLink";
+import type { DroneLogInput } from "@/lib/drone";
+import { mockStrokes } from "@/lib/mocks";
+import { DEMO_SWARM_ID, type Drone, type DroneLog, type Stroke } from "@/lib/types";
 
 const NO_STROKES: Stroke[] = [];
 const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
@@ -18,28 +18,38 @@ const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
   error: "text-danger",
 };
 
+/** How often the mock bridge sends telemetry, like the real bridge (a few times a second). */
+const MOCK_TELEMETRY_MS = 500;
+
 /**
- * The sim with the mock swarm next to the operator tab, and a Demo round
- * button in the sim's toolbar to play a round by hand: fly the mock drawing,
- * crash a drone, end the round. Stands in for the host screen until the game
- * sends real drawings.
+ * The demo swarm (supabase/seed.sql, or the mock swarm without a database) in
+ * the SwarmConsole the host screen uses, with a Demo round button in the sim's
+ * toolbar to play a round by hand: fly the mock drawing, crash a drone, end the
+ * round, and a mock bridge that sends telemetry for the real drone.
  */
 export function SimDemo() {
-  const [swarm, setSwarm] = useState(() => createSwarm(mockDrones));
-  const [strokes, setStrokes] = useState<Stroke[]>(NO_STROKES);
-  const [logs, setLogs] = useState<DroneLog[]>([]);
-  const [open, setOpen] = useState(false);
-  const [operatorOpen, setOperatorOpen] = useState(false);
-  const panelId = useId();
-  const operatorId = useId();
-  const closeOperator = useRef<HTMLButtonElement>(null);
-  const nextId = useRef(-1);
-  const drawing = strokes.length > 0;
-  const events = logs.slice(0, 3);
+  const loaded = useSwarmDrones(DEMO_SWARM_ID);
+  if (!loaded) {
+    return (
+      <p role="status" className="p-6 text-body text-ink-muted">
+        Loading the demo swarm…
+      </p>
+    );
+  }
+  return <Demo drones={loaded.drones} mock={loaded.source === "mock"} />;
+}
 
-  // The drone_logs rows of lib/drone.ts, kept on this screen instead of written to the database: this is mock data.
-  // Negative ids, so they never clash with rows from the table.
-  const log = useCallback((entry: DroneLogInput) => {
+function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
+  const swarmId = rows[0]?.swarm_id ?? DEMO_SWARM_ID;
+  // A new copy of the rows makes a new swarm: that is Reset swarm.
+  const [generation, setGeneration] = useState(0);
+  const drones = useMemo(() => (generation >= 0 ? [...rows] : rows), [rows, generation]);
+  const [logs, setLogs] = useState<DroneLog[]>([]);
+  const nextId = useRef(-1);
+
+  // Mock swarm: the drone_logs rows of lib/drone.ts stay on this screen (negative ids, never clashing with
+  // rows from the table). Demo swarm from the database: the default, the drone_logs table.
+  const localLog = useCallback((entry: DroneLogInput) => {
     const row: DroneLog = {
       id: nextId.current--,
       swarm_id: entry.swarm_id,
@@ -52,46 +62,114 @@ export function SimDemo() {
     };
     setLogs((current) => [row, ...current].slice(0, 50));
   }, []);
+  const log = mock ? localLog : undefined;
 
-  useEffect(() => {
-    if (!open && !operatorOpen) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      setOperatorOpen(false);
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [open, operatorOpen]);
-
-  // The panel opens with the focus on its Close button, so a keyboard user lands in it.
-  useEffect(() => {
-    if (operatorOpen) closeOperator.current?.focus();
-  }, [operatorOpen]);
-
-  function crash() {
-    if (!crashRandomDrone(swarm, { swarmId: mockSwarm.id, log })) {
-      log({ swarm_id: mockSwarm.id, drone_id: null, level: "warn", type: "demo", message: "No drone holds a point yet" });
-    }
-  }
+  const link = useSwarmLink({ swarmId, drones, onLog: log });
+  const [strokes, setStrokes] = useState<Stroke[]>(NO_STROKES);
+  const [mockBridge, setMockBridge] = useState(false);
+  useMockBridge(link, mockBridge);
 
   function reset() {
-    setSwarm(createSwarm(mockDrones));
+    setGeneration((g) => g + 1);
     setStrokes(NO_STROKES);
     setLogs([]);
   }
 
-  const demo = (
+  return (
+    <SwarmConsole
+      link={link}
+      drones={drones}
+      strokes={strokes}
+      onLog={log}
+      logs={mock ? logs : undefined}
+      toolbarActions={
+        <DemoMenu
+          link={link}
+          drawing={strokes.length > 0}
+          mockBridge={mockBridge}
+          events={logs.slice(0, 3)}
+          onFly={() => setStrokes(mockStrokes)}
+          onEnd={() => setStrokes(NO_STROKES)}
+          onCrash={() => {
+            if (!crashRandomDrone(link.swarm, { swarmId, log: log ?? localLog })) {
+              localLog({ swarm_id: swarmId, drone_id: null, level: "warn", type: "demo", message: "No drone holds a point yet" });
+            }
+          }}
+          onMockBridge={setMockBridge}
+          onReset={reset}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * Stands in for the bridge (bridge/main.py) until it sends telemetry: the real
+ * drone is connected, on standby, with a slowly emptying battery in volts and
+ * a signal that moves a little. Goes through link.receive, the same path as a
+ * message from the channel.
+ */
+function useMockBridge(link: SwarmLink, on: boolean) {
+  const { receive, swarm, swarmId } = link;
+  useEffect(() => {
+    if (!on) return;
+    const started = Date.now();
+    const send = () => {
+      const minutes = (Date.now() - started) / 60_000;
+      for (const drone of swarm) {
+        if (drone.type !== "real") continue;
+        receive({
+          type: "drone_telemetry",
+          swarmId,
+          droneId: drone.id,
+          status: drone.stopped ? "landed" : "standby",
+          position: drone.position,
+          battery: Math.max(3.0, 4.1 - minutes * 0.05),
+          rssi: -42 - Math.round(Math.random() * 6),
+        });
+      }
+    };
+    send();
+    const id = window.setInterval(send, MOCK_TELEMETRY_MS);
+    return () => window.clearInterval(id);
+  }, [on, receive, swarm, swarmId]);
+}
+
+function DemoMenu({
+  link,
+  drawing,
+  mockBridge,
+  events,
+  onFly,
+  onEnd,
+  onCrash,
+  onMockBridge,
+  onReset,
+}: {
+  link: SwarmLink;
+  drawing: boolean;
+  mockBridge: boolean;
+  events: DroneLog[];
+  onFly: () => void;
+  onEnd: () => void;
+  onCrash: () => void;
+  onMockBridge: (on: boolean) => void;
+  onReset: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+
+  return (
     <>
-      <AdminButton
-        variant={operatorOpen ? "secondary" : "ghost"}
-        aria-expanded={operatorOpen}
-        aria-controls={operatorId}
-        onClick={() => setOperatorOpen(!operatorOpen)}
-        className="shrink-0"
-      >
-        Operator
-      </AdminButton>
       <AdminButton
         variant={open ? "secondary" : "ghost"}
         aria-expanded={open}
@@ -111,24 +189,32 @@ export function SimDemo() {
         >
           <div className="flex flex-col gap-2">
             <h3 className="text-caption text-ink-muted uppercase">Play a round with the mock drawing</h3>
-            <AdminButton variant="primary" block disabled={drawing} onClick={() => setStrokes(mockStrokes)}>
+            <AdminButton variant="primary" block disabled={drawing} onClick={onFly}>
               Fly mock drawing
             </AdminButton>
             <div className="flex flex-wrap gap-2">
-              <AdminButton disabled={!drawing} onClick={crash} className="flex-1 whitespace-nowrap">
+              <AdminButton disabled={!drawing} onClick={onCrash} className="flex-1 whitespace-nowrap">
                 Crash a drone
               </AdminButton>
-              <AdminButton
-                disabled={!drawing}
-                onClick={() => setStrokes(NO_STROKES)}
-                className="flex-1 whitespace-nowrap"
-              >
+              <AdminButton disabled={!drawing} onClick={onEnd} className="flex-1 whitespace-nowrap">
                 End round
               </AdminButton>
             </div>
-            <AdminButton variant="ghost" block onClick={reset}>
+            <AdminButton variant="ghost" block onClick={onReset}>
               Reset swarm
             </AdminButton>
+          </div>
+
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <h3 className="text-caption text-ink-muted uppercase">Real drone</h3>
+            <AdminButton block aria-pressed={mockBridge} onClick={() => onMockBridge(!mockBridge)}>
+              {mockBridge ? "Stop mock bridge" : "Start mock bridge"}
+            </AdminButton>
+            <p className="text-label text-ink-muted">
+              {link.bridge === "connected"
+                ? "Telemetry comes in: the real drone is LIVE."
+                : "No telemetry: the real drone is not connected, the sim runs on."}
+            </p>
           </div>
 
           <ul
@@ -154,43 +240,5 @@ export function SimDemo() {
         </section>
       )}
     </>
-  );
-
-  return (
-    // The sim fills the screen; the operator tab opens as a panel over the right side (all of it on a phone).
-    <div className="relative h-dvh">
-      <SwarmSim drones={mockDrones} swarm={swarm} strokes={strokes} onLog={log} toolbarActions={demo} />
-      {/* The stop stays in view while the operator tab is closed; the tab has its own. Space works here. */}
-      <EmergencyStop
-        swarmId={mockSwarm.id}
-        swarm={swarm}
-        onLog={log}
-        hotkey={!operatorOpen}
-        className={cn(
-          "absolute right-4 bottom-4 left-4 z-10 sm:left-auto sm:w-96",
-          operatorOpen && "hidden",
-        )}
-      />
-      {/* Stays mounted while closed, so the logs keep coming in. */}
-      <div
-        id={operatorId}
-        hidden={!operatorOpen}
-        className="absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:w-[32rem] sm:border-l"
-      >
-        <OperatorTab
-          swarmId={mockSwarm.id}
-          drones={mockDrones}
-          swarm={swarm}
-          logs={logs}
-          onLog={log}
-          hotkey={operatorOpen}
-          actions={
-            <AdminButton ref={closeOperator} variant="ghost" onClick={() => setOperatorOpen(false)}>
-              Close
-            </AdminButton>
-          }
-        />
-      </div>
-    </div>
   );
 }

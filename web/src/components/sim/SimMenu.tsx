@@ -97,7 +97,7 @@ export function SimToolbar({
           Drag to orbit · scroll or pinch to zoom
         </p>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
         {actions}
         <AdminButton
           variant={open ? "secondary" : "ghost"}
