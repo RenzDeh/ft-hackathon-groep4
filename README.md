@@ -28,6 +28,7 @@
 |---|---|
 | `GET /api/swarms` | Alle swarms met hun drones: `{ ok, swarms: [{ id, name, bridge_id, created_at, drones: [{ id, name, type, uri }] }] }` |
 | `POST /api/swarms` | Nieuwe swarm uit een CSV. **Alleen als admin** (anders `401`). Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+| `PUT /api/swarms/[id]` | Swarm bewerken (naam, bridge id en drones als volledige CSV). **Alleen als admin**. Body zoals `POST`. Drones worden op naam gematcht: dezelfde naam houdt id en logs, een nieuwe naam wordt toegevoegd, een naam die weg is wordt verwijderd (met zijn logs). Antwoord `200 { ok, swarm, changes: { added, changed, removed } }`, fouten zoals `POST` plus `404` als de swarm niet bestaat |
 | `GET /api/words` | Alle woorden: `{ ok, words: [{ id, word, created_at }] }` |
 | `POST /api/words` | Woorden toevoegen. **Alleen als admin**. Body: `{ words: string[] }` (max. 500). Woorden worden lowercase en getrimd; bestaande woorden worden overgeslagen. Antwoord `{ ok, added, skipped }`, of `422 { ok: false, message, invalid }` bij ongeldige woorden (enkel letters, cijfers, spaties, `-` en `'`, max. 30 tekens) |
 | `DELETE /api/words` | Woorden verwijderen. **Alleen als admin**. Body: `{ ids: number[] }`. Antwoord `{ ok, deleted }` |

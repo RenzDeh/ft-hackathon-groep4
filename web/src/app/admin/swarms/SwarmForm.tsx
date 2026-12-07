@@ -10,7 +10,7 @@ import { AdminTable, Td, Th, Tr } from "@/components/admin/AdminTable";
 import { EmptyState, Notice } from "@/components/admin/AdminStates";
 import { useAdminSession } from "@/components/admin/AdminSession";
 import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
-import { useSwarms } from "@/components/admin/useSwarms";
+import { useSwarms, type AdminSwarm } from "@/components/admin/useSwarms";
 import { cn } from "@/components/ui/cn";
 // Read-only: the same parser the server uses (Abdullah's route), so the preview matches the upload.
 import { DEFAULT_BRIDGE_ID, MAX_DRONES_PER_SWARM, parseSwarmCsv, type CsvError } from "@/app/api/swarms/csv";
@@ -20,7 +20,26 @@ Drone 1,real,radio://0/80/2M/E7E7E7E7E1
 Drone 2,virtual,
 Drone 3,virtual,`;
 
-const CRUMBS = [{ label: "Swarms", href: "/admin/swarms" }];
+const SWARMS_CRUMB = { label: "Swarms", href: "/admin/swarms" };
+
+/** A CSV cell, quoted when it holds a separator or a quote. */
+function csvCell(value: string): string {
+  return /[,;"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** The drones of a swarm as the CSV the form edits (same format as the upload). */
+function swarmCsv(swarm: AdminSwarm): string {
+  const lines = swarm.drones.map((d) => [d.name, d.type, d.uri ?? ""].map(csvCell).join(","));
+  return ["naam,type,adres", ...lines].join("\n");
+}
+
+type DroneChange = "new" | "changed" | "same";
+
+const CHANGE_LABEL: Record<DroneChange, { tone: "accent" | "warning" | "success"; label: string }> = {
+  new: { tone: "accent", label: "New" },
+  changed: { tone: "warning", label: "Changed" },
+  same: { tone: "success", label: "Unchanged" },
+};
 
 const answerSchema = z.object({
   ok: z.boolean(),
@@ -48,15 +67,21 @@ function previewRows(text: string): { header: Row | null; rows: Row[] } {
 
 type Banner = { tone: "danger" | "warning"; title: string; message?: string } | null;
 
-export function NewSwarmForm() {
+/**
+ * Create a swarm from a CSV, or edit one: with `swarm` the form starts from its name, bridge id and drones
+ * (as CSV) and saves with PUT /api/swarms/{id}. Drones are matched by name, like the server does.
+ */
+export function SwarmForm({ swarm }: { swarm?: AdminSwarm }) {
   const router = useRouter();
   const { expire } = useAdminSession();
   const swarms = useSwarms();
-  const [name, setName] = useState("");
-  const [csv, setCsv] = useState("");
+  const editing = swarm !== undefined;
+  const initialCsv = useMemo(() => (swarm ? swarmCsv(swarm) : ""), [swarm]);
+  const [name, setName] = useState(swarm?.name ?? "");
+  const [csv, setCsv] = useState(initialCsv);
   const [fileName, setFileName] = useState<string | null>(null);
-  const [mode, setMode] = useState<"file" | "paste">("file");
-  const [bridgeId, setBridgeId] = useState(DEFAULT_BRIDGE_ID);
+  const [mode, setMode] = useState<"file" | "paste">(editing ? "paste" : "file");
+  const [bridgeId, setBridgeId] = useState(swarm?.bridge_id ?? DEFAULT_BRIDGE_ID);
   const [serverErrors, setServerErrors] = useState<CsvError[]>([]);
   const [nameError, setNameError] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
@@ -80,6 +105,27 @@ export function NewSwarmForm() {
   const realCount = preview.rows.filter((r) => typeOf(r) === "real").length;
   const virtualCount = preview.rows.filter((r) => typeOf(r) === "virtual").length;
   const clientValid = parsed?.ok === true;
+
+  // Editing: what saving would do to the drones, matched by name (the same rule as the server).
+  const diff = useMemo(() => {
+    if (!swarm || !parsed?.ok) return null;
+    const byName = new Map(swarm.drones.map((d) => [d.name, d]));
+    const change = new Map<string, DroneChange>();
+    for (const d of parsed.drones) {
+      const old = byName.get(d.name);
+      change.set(d.name, !old ? "new" : old.type !== d.type || old.uri !== d.uri ? "changed" : "same");
+    }
+    const removed = swarm.drones.filter((d) => !change.has(d.name)).map((d) => d.name);
+    const count = (kind: DroneChange) => [...change.values()].filter((c) => c === kind).length;
+    return { change, removed, added: count("new"), changed: count("changed") };
+  }, [swarm, parsed]);
+  const realAfter = parsed?.ok === true && parsed.drones.some((d) => d.type === "real");
+  const bridgeAfter = realAfter ? bridgeId.trim() || DEFAULT_BRIDGE_ID : null;
+  const dirty =
+    !swarm ||
+    name.trim() !== swarm.name ||
+    bridgeAfter !== swarm.bridge_id ||
+    (diff !== null && (diff.added > 0 || diff.changed > 0 || diff.removed.length > 0));
 
   function loadText(text: string, file: string | null) {
     setCsv(text);
@@ -121,14 +167,19 @@ export function NewSwarmForm() {
     }
     setPending(true);
     try {
-      const response = await fetch("/api/swarms", {
-        method: "POST",
+      const response = await fetch(swarm ? `/api/swarms/${swarm.id}` : "/api/swarms", {
+        method: swarm ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), csv, bridgeId: realCount > 0 ? bridgeId.trim() || undefined : undefined }),
       });
       const body = answerSchema.safeParse(await response.json().catch(() => null));
       const answer = body.success ? body.data : null;
-      if (response.status === 201 && answer?.swarm) {
+      if (response.status === 404 && swarm) {
+        swarms.reload();
+        setBanner({ tone: "danger", title: "This swarm no longer exists", message: answer?.message });
+        return;
+      }
+      if (response.status === (swarm ? 200 : 201) && answer?.swarm) {
         swarms.reload();
         router.push(`/admin/swarms/${answer.swarm.id}`);
         return;
@@ -147,7 +198,7 @@ export function NewSwarmForm() {
       } else if (response.status === 400) {
         setBanner({ tone: "danger", title: "Invalid request", message: message ?? "Check the name and the CSV." });
       } else {
-        setBanner({ tone: "danger", title: "Upload failed", message: message ?? `HTTP ${response.status}` });
+        setBanner({ tone: "danger", title: swarm ? "Saving failed" : "Upload failed", message: message ?? `HTTP ${response.status}` });
       }
     } catch {
       setBanner({ tone: "danger", title: "Could not reach the server", message: "Check your connection and try again." });
@@ -164,6 +215,8 @@ export function NewSwarmForm() {
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  const detailHref = swarm ? `/admin/swarms/${swarm.id}` : "/admin/swarms";
 
   const tab = (value: "file" | "paste", label: string) => (
     <button
@@ -183,10 +236,13 @@ export function NewSwarmForm() {
   );
 
   return (
-    <AdminPage title="New swarm" crumbs={CRUMBS}>
+    <AdminPage
+      title={swarm ? `Edit ${swarm.name}` : "New swarm"}
+      crumbs={swarm ? [SWARMS_CRUMB, { label: swarm.name, href: detailHref }] : [SWARMS_CRUMB]}
+    >
       {!SUPABASE_CONFIGURED && (
         <Notice tone="warning" title="Supabase is not configured">
-          Uploading needs the database. You can still check a CSV in the preview.
+          {swarm ? "Saving" : "Uploading"} needs the database. You can still check a CSV in the preview.
         </Notice>
       )}
 
@@ -232,7 +288,14 @@ export function NewSwarmForm() {
 
           <Card
             title="Drones"
-            description="CSV, one drone per line"
+            description={swarm ? "CSV, one drone per line. A drone that keeps its name keeps its logs." : "CSV, one drone per line"}
+            actions={
+              swarm && (
+                <AdminButton size="sm" variant="ghost" disabled={csv === initialCsv} onClick={() => loadText(initialCsv, null)}>
+                  Reset drones
+                </AdminButton>
+              )
+            }
             bodyClassName="flex flex-col"
           >
             <div role="tablist" aria-label="CSV input" className="flex gap-5 border-b border-line px-4">
@@ -303,8 +366,18 @@ export function NewSwarmForm() {
                     <span>{preview.rows.length} drones</span>
                     <span>{realCount} real</span>
                     <span>{virtualCount} virtual</span>
+                    {diff && (
+                      <>
+                        <span>{diff.added} new</span>
+                        <span>{diff.changed} changed</span>
+                        <span>{diff.removed.length} removed</span>
+                      </>
+                    )}
                     {errorCount > 0 ? (
                       <StatusText tone="danger">{errorCount === 1 ? "1 error" : `${errorCount} errors`}</StatusText>
+                    ) : swarm ? (
+                      clientValid &&
+                      (dirty ? <StatusText tone="success">Ready to save</StatusText> : <StatusText>No changes</StatusText>)
                     ) : (
                       clientValid && <StatusText tone="success">Ready to upload</StatusText>
                     )}
@@ -315,6 +388,16 @@ export function NewSwarmForm() {
               {headerErrors && (
                 <Notice tone="danger" className="mx-4 mb-3" title={`Line ${preview.header?.line}: header`}>
                   {headerErrors.join(" · ")}
+                </Notice>
+              )}
+
+              {diff && diff.removed.length > 0 && (
+                <Notice
+                  tone="warning"
+                  className="mx-4 mb-3"
+                  title={diff.removed.length === 1 ? "1 drone will be removed" : `${diff.removed.length} drones will be removed`}
+                >
+                  {diff.removed.join(", ")}. Their logs are deleted too.
                 </Notice>
               )}
 
@@ -344,7 +427,7 @@ export function NewSwarmForm() {
                           ))}
                         </span>
                       ) : (
-                        <StatusText tone="success">OK</StatusText>
+                        <RowResult change={diff?.change.get(rowName ?? "")} />
                       );
                       const errorRow = rowErrors ? "bg-danger-soft/40 hover:bg-danger-soft/60" : undefined;
                       return (
@@ -374,11 +457,11 @@ export function NewSwarmForm() {
           </Card>
 
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <AdminButton variant="ghost" onClick={() => router.push("/admin/swarms")}>
+            <AdminButton variant="ghost" onClick={() => router.push(detailHref)}>
               Cancel
             </AdminButton>
-            <AdminButton type="submit" variant="primary" disabled={pending || !clientValid || !SUPABASE_CONFIGURED}>
-              {pending ? "Uploading…" : "Create swarm"}
+            <AdminButton type="submit" variant="primary" disabled={pending || !clientValid || !dirty || !SUPABASE_CONFIGURED}>
+              {swarm ? (pending ? "Saving…" : "Save changes") : pending ? "Uploading…" : "Create swarm"}
             </AdminButton>
           </div>
         </div>
@@ -408,4 +491,11 @@ export function NewSwarmForm() {
       </form>
     </AdminPage>
   );
+}
+
+/** A valid row: OK when creating, or what saving does to it when editing. */
+function RowResult({ change }: { change: DroneChange | undefined }) {
+  if (!change) return <StatusText tone="success">OK</StatusText>;
+  const { tone, label } = CHANGE_LABEL[change];
+  return <StatusText tone={tone}>{label}</StatusText>;
 }

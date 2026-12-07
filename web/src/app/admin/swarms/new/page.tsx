@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { NewSwarmForm } from "./NewSwarmForm";
+import { SwarmForm } from "../SwarmForm";
 
 export const metadata: Metadata = { title: "New swarm" };
 
 export default function NewSwarmPage() {
-  return <NewSwarmForm />;
+  return <SwarmForm />;
 }
