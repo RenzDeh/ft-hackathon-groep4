@@ -18,7 +18,7 @@ import {
 
 export const GAME_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const GAME_CODE_LENGTH = 5;
-export const MAX_PLAYERS = 12;
+export const MAX_PLAYERS = 18;
 export const MIN_PLAYERS = 2;
 export const ROUND_END_SECONDS = 6;
 
@@ -333,6 +333,27 @@ export function endRound(state: GameState, reason: RoundEndMessage["reason"]): S
   ]);
 }
 
+/**
+ * An emergency stop ends the whole game, not only the turn: the drones stay down and every screen goes to the
+ * final scores. Also between two turns (round_end), when the turn itself is already over.
+ */
+export function emergencyStop(state: GameState): Step {
+  if (state.phase !== "choosing_word" && state.phase !== "drawing" && state.phase !== "round_end") return done(state);
+  return done({ ...state, phase: "game_over", wordOptions: [], chooseEndsAt: null, drawEndsAt: null }, [
+    {
+      to: "all",
+      message: {
+        type: "round_end",
+        round: state.round,
+        word: state.word ?? "",
+        reason: "emergency_stop",
+        scores: sortedScores(state.scores),
+        gameOver: true,
+      },
+    },
+  ]);
+}
+
 export function nextTurn(state: GameState, wordPool: string[], now: number = Date.now()): Step {
   if (state.phase !== "round_end") return done(state);
   const index = state.drawerOrder.indexOf(state.drawerId ?? "");
@@ -468,7 +489,7 @@ export function handleMessage(state: GameState, msg: GameMessage, now: number = 
     case "guess":
       return msg.verdict ? done(state) : handleGuess(state, msg.playerId, msg.text, now);
     case "emergency_stop":
-      return endRound(state, "emergency_stop");
+      return emergencyStop(state);
     default:
       return done(state);
   }

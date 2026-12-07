@@ -3,14 +3,13 @@
 import { useEffect, useId, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { droneLogSchema, type DroneLog } from "@/lib/types";
+import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 
 /** How many log lines the operator tab keeps. */
 export const MAX_LOGS = 50;
 
-/** Without these the app runs on mock data (see web/.env.example). */
-export const SUPABASE_CONFIGURED = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-);
+/** Without these the app runs on mock data (see web/.env.example). Kept here too for the admin's imports. */
+export { SUPABASE_CONFIGURED };
 
 /** live: subscribed to new rows; connecting: not yet; offline: no Supabase or the subscription failed. */
 export type DroneLogsStatus = "connecting" | "live" | "offline";

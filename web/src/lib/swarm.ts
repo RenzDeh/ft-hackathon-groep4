@@ -259,7 +259,7 @@ export type DroneAt = { id: string; position: Vec3 };
 export type Assignment = { droneId: string; target: Vec3 };
 export type Flight = Assignment & { color?: string; startAt: number };
 
-function distance3(a: Vec3, b: Vec3): number {
+export function distance3(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
