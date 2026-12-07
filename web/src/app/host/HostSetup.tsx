@@ -17,7 +17,7 @@ import {
   maxDronesForArea,
   type PlayArea,
 } from "./droneCapacity";
-import { generateGameCode } from "./gameCode";
+import { generateGameCode } from "@/lib/game";
 import { loadSetup, saveHostGame, saveSetup, type HostSetup as Setup } from "./setupStorage";
 import { fetchSwarms, type SwarmList, type SwarmOption } from "./swarmOptions";
 
