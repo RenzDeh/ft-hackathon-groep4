@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AdminButton } from "@/components/admin/AdminButton";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { AdminButton, adminButtonClass } from "@/components/admin/AdminButton";
 import { IconCollapse, IconExpand } from "@/components/admin/AdminIcons";
 import { AdminPage } from "@/components/admin/AdminPage";
-import { GameWatcher, type AnnouncedGame, type LiveGameTarget } from "@/components/admin/useLiveGame";
-import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
+import { GameWatcher, useRunningGames } from "@/components/admin/useLiveGame";
 import { useSwarms } from "@/components/admin/useSwarms";
 import { DEMO_SWARM_ID } from "@/lib/types";
 import { cn } from "@/components/ui/cn";
@@ -19,7 +19,8 @@ import { SimDemo } from "./SimDemo";
  */
 export function SimStage() {
   const [full, setFull] = useState(false);
-  const games = useRunningGames();
+  const swarms = useSwarms();
+  const games = useRunningGames(swarms.status === "ready" ? swarms.swarms.map((s) => s.id) : null);
   const [picked, setPicked] = useState<string | null>(null);
   // The running game shows on its own: the one picked (several games at once), else the first one found.
   const live = games.list.find((g) => g.code === picked) ?? games.list[0] ?? null;
@@ -52,7 +53,7 @@ export function SimStage() {
   );
 
   return (
-    <AdminPage title="Simulator" wide fill>
+    <AdminPage title="Simulator" wide fill actions={<PublicLink />}>
       <div
         ref={stage}
         role={full ? "dialog" : undefined}
@@ -75,24 +76,31 @@ export function SimStage() {
   );
 }
 
-/**
- * The games running right now, per swarm: each host screen announces its game in the Presence of its swarm's
- * channel (HostLobby). `watch`: the swarms to listen to.
- */
-function useRunningGames() {
-  const swarms = useSwarms();
-  const [hosts, setHosts] = useState<Record<string, AnnouncedGame[]>>({});
-  const report = useCallback((swarmId: string, games: AnnouncedGame[]) => {
-    setHosts((current) =>
-      JSON.stringify(current[swarmId] ?? []) === JSON.stringify(games) ? current : { ...current, [swarmId]: games },
-    );
-  }, []);
-  const watch =
-    SUPABASE_CONFIGURED && swarms.status === "ready"
-      ? [...new Set([DEMO_SWARM_ID, ...swarms.swarms.map((s) => s.id)])]
-      : [];
-  const list: LiveGameTarget[] = Object.entries(hosts).flatMap(([swarmId, games]) =>
-    games.map((game) => ({ ...game, swarmId })),
+/** The public sim (/sim): anyone with the link watches, no PIN. Open it, or copy the link to share it. */
+function PublicLink() {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+
+  function copy() {
+    navigator.clipboard
+      .writeText(new URL("/sim", window.location.origin).toString())
+      .then(() => setCopied(true))
+      .catch(() => setCopied(false));
+  }
+
+  return (
+    <>
+      <AdminButton size="sm" variant="ghost" onClick={copy}>
+        <span aria-live="polite">{copied ? "Link copied" : "Copy public link"}</span>
+      </AdminButton>
+      <Link href="/sim" target="_blank" rel="noopener" className={adminButtonClass({ size: "sm" })}>
+        Open public view
+      </Link>
+    </>
   );
-  return { list, watch, report };
 }

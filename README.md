@@ -21,6 +21,7 @@
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
 | `/admin/words` | Woordenlijst van de game (tabel `words`): woorden toevoegen (één per regel of met komma's), zoeken en verwijderen. De host leest de lijst bij de start van elke game; minder dan 3 woorden of geen Supabase: de ingebouwde lijst uit `lib/mocks.ts` |
 | `/admin/sim` | 3D-sim en operator-tab. Loopt er een game, dan toont de sim die vanzelf (geen code ingeven): het hostscherm meldt zich via Presence op `swarm:{swarmId}`, de drones van die swarm vliegen de tekening en keren na de ronde terug naar standby; de noodstop hier stopt ook de game. Meerdere games tegelijk: kies er een in de balk boven de sim. Geen game: de demo-swarm met Demo round (mock-tekening, crash, mock-bridge). Noodstop: spatiebalk of de knop in de toolbar |
+| `/sim` | Openbare 3D-sim voor iedereen met de link, zonder admin-PIN (knoppen *Open public view* en *Copy public link* in `/admin/sim`). Volgt de lopende game zoals `/admin/sim` (meerdere games: kies er een in de balk), anders de demo-swarm op standby. Alleen kijken: geen noodstop, operator-tab of Demo round, stuurt niets op `swarm:{swarmId}` en schrijft geen drone-logs. Een noodstop van de host of de admin landt de drones hier ook |
 
 ### API
 

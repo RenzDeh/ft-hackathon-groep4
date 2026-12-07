@@ -8,6 +8,7 @@ import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
 import { cn } from "@/components/ui/cn";
 import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmConsole } from "@/components/sim/SwarmConsole";
+import { useSimStage } from "@/components/sim/useSimStage";
 import { useSwarmDrones } from "@/components/sim/useSwarmDrones";
 import { useSwarmLink, type SwarmLink } from "@/components/sim/useSwarmLink";
 import {
@@ -19,9 +20,8 @@ import {
 } from "@/components/admin/useLiveGame";
 import { Select } from "@/components/admin/AdminField";
 import { gameDrones, type DroneLogInput } from "@/lib/drone";
-import { drawingDronesFrom, maxDrawingDrones, stageFor, type Stage } from "@/lib/swarm";
 import { mockStrokes } from "@/lib/mocks";
-import { DEMO_SWARM_ID, type Drone, type DroneLog, type PlayArea, type Stroke } from "@/lib/types";
+import { DEMO_SWARM_ID, type Drone, type DroneLog, type Stroke } from "@/lib/types";
 
 const NO_STROKES: Stroke[] = [];
 const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
@@ -29,21 +29,6 @@ const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
   warn: "text-warning",
   error: "text-danger",
 };
-
-/**
- * The stage of the sim: a running game's own (its play area and drones, from start_round, or before the first
- * round we hear from the host's Presence, so a refresh keeps the game outdoors), so the sim flies
- * exactly what the phones' ink allowed. Without a game: every virtual drone draws (minus reserves), indoors when
- * they fit under the classroom's 10 m ceiling, else outdoors.
- */
-function useSimStage(rows: Drone[], round: { droneCount: number; area?: PlayArea; ceilingHeight?: number | null } | null) {
-  const virtual = rows.filter((row) => row.type === "virtual").length;
-  const demoCount = drawingDronesFrom(virtual);
-  const droneCount = round?.droneCount ?? demoCount;
-  const area: PlayArea = round ? (round.area ?? "indoor") : demoCount <= maxDrawingDrones("indoor") ? "indoor" : "outdoor";
-  const ceilingHeight = round ? round.ceilingHeight : null;
-  return useMemo<Stage>(() => stageFor({ area, ceilingHeight, droneCount }), [area, ceilingHeight, droneCount]);
-}
 
 /** How often the mock bridge sends telemetry, like the real bridge (a few times a second). */
 const MOCK_TELEMETRY_MS = 500;
