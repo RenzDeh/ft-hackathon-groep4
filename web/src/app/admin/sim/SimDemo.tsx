@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
+import { OperatorTab } from "@/components/admin/OperatorTab";
 import { cn } from "@/components/ui/cn";
 import { crashRandomDrone } from "@/components/sim/flight";
 import { SwarmSim } from "@/components/sim/SwarmSim";
 import { createSwarm, type DroneLogInput } from "@/lib/drone";
 import { mockDrones, mockStrokes, mockSwarm } from "@/lib/mocks";
-import type { Stroke } from "@/lib/types";
+import type { DroneLog, Stroke } from "@/lib/types";
 
 const NO_STROKES: Stroke[] = [];
 const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
@@ -16,50 +17,80 @@ const EVENT_STYLE: Record<DroneLogInput["level"], string> = {
   error: "text-danger",
 };
 
-type LoggedEvent = { key: number; label: string; level: DroneLogInput["level"]; message: string };
-
 /**
- * The sim with the mock swarm, and a Demo round button in its toolbar to play
- * a round by hand: fly the mock drawing, crash a drone, end the round. Stands
- * in for the host screen until the game sends real drawings.
+ * The sim with the mock swarm next to the operator tab, and a Demo round
+ * button in the sim's toolbar to play a round by hand: fly the mock drawing,
+ * crash a drone, end the round. Stands in for the host screen until the game
+ * sends real drawings.
  */
 export function SimDemo() {
   const [swarm, setSwarm] = useState(() => createSwarm(mockDrones));
   const [strokes, setStrokes] = useState<Stroke[]>(NO_STROKES);
-  const [events, setEvents] = useState<LoggedEvent[]>([]);
+  const [logs, setLogs] = useState<DroneLog[]>([]);
   const [open, setOpen] = useState(false);
+  const [operatorOpen, setOperatorOpen] = useState(false);
   const panelId = useId();
+  const operatorId = useId();
+  const closeOperator = useRef<HTMLButtonElement>(null);
+  const nextId = useRef(-1);
   const drawing = strokes.length > 0;
+  const events = logs.slice(0, 3);
 
-  const add = useCallback((label: string, level: DroneLogInput["level"], message: string) => {
-    setEvents((current) => [{ key: Date.now() + Math.random(), label, level, message }, ...current].slice(0, 3));
+  // The drone_logs rows of lib/drone.ts, kept on this screen instead of written to the database: this is mock data.
+  // Negative ids, so they never clash with rows from the table.
+  const log = useCallback((entry: DroneLogInput) => {
+    const row: DroneLog = {
+      id: nextId.current--,
+      swarm_id: entry.swarm_id,
+      drone_id: entry.drone_id,
+      level: entry.level,
+      type: entry.type,
+      message: entry.message,
+      data: entry.data ?? null,
+      created_at: new Date().toISOString(),
+    };
+    setLogs((current) => [row, ...current].slice(0, 50));
   }, []);
-  // The drone_logs rows of lib/drone.ts, shown here instead of written to the database: this is mock data.
-  const log = useCallback((entry: DroneLogInput) => add(entry.type.replace("_", " "), entry.level, entry.message), [add]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !operatorOpen) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      setOperatorOpen(false);
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [open]);
+  }, [open, operatorOpen]);
+
+  // The panel opens with the focus on its Close button, so a keyboard user lands in it.
+  useEffect(() => {
+    if (operatorOpen) closeOperator.current?.focus();
+  }, [operatorOpen]);
 
   function crash() {
     if (!crashRandomDrone(swarm, { swarmId: mockSwarm.id, log })) {
-      add("Demo", "warn", "No drone holds a point yet");
+      log({ swarm_id: mockSwarm.id, drone_id: null, level: "warn", type: "demo", message: "No drone holds a point yet" });
     }
   }
 
   function reset() {
     setSwarm(createSwarm(mockDrones));
     setStrokes(NO_STROKES);
-    setEvents([]);
+    setLogs([]);
   }
 
   const demo = (
     <>
+      <AdminButton
+        variant={operatorOpen ? "secondary" : "ghost"}
+        aria-expanded={operatorOpen}
+        aria-controls={operatorId}
+        onClick={() => setOperatorOpen(!operatorOpen)}
+        className="shrink-0"
+      >
+        Operator
+      </AdminButton>
       <AdminButton
         variant={open ? "secondary" : "ghost"}
         aria-expanded={open}
@@ -111,9 +142,9 @@ export function SimDemo() {
               </li>
             )}
             {events.map((event) => (
-              <li key={event.key} className="flex min-w-0 gap-2">
+              <li key={event.id} className="flex min-w-0 gap-2">
                 <span className={cn("shrink-0 font-mono text-code uppercase", EVENT_STYLE[event.level])}>
-                  {event.label}
+                  {event.type.replaceAll("_", " ")}
                 </span>
                 <span className="min-w-0">{event.message}</span>
               </li>
@@ -124,5 +155,28 @@ export function SimDemo() {
     </>
   );
 
-  return <SwarmSim drones={mockDrones} swarm={swarm} strokes={strokes} onLog={log} toolbarActions={demo} />;
+  return (
+    // The sim fills the screen; the operator tab opens as a panel over the right side (all of it on a phone).
+    <div className="relative h-dvh">
+      <SwarmSim drones={mockDrones} swarm={swarm} strokes={strokes} onLog={log} toolbarActions={demo} />
+      {/* Stays mounted while closed, so the logs keep coming in. */}
+      <div
+        id={operatorId}
+        hidden={!operatorOpen}
+        className="absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:w-[32rem] sm:border-l"
+      >
+        <OperatorTab
+          swarmId={mockSwarm.id}
+          drones={mockDrones}
+          swarm={swarm}
+          logs={logs}
+          actions={
+            <AdminButton ref={closeOperator} variant="ghost" onClick={() => setOperatorOpen(false)}>
+              Close
+            </AdminButton>
+          }
+        />
+      </div>
+    </div>
+  );
 }
