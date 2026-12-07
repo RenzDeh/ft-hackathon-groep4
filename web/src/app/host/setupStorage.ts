@@ -1,4 +1,6 @@
+import { useMemo, useSyncExternalStore } from "react";
 import { z } from "zod";
+import { isValidGameCode, normalizeGameCode } from "@/lib/game";
 import { gameModeSchema, gameSettingsSchema } from "@/lib/types";
 import { CEILING_MAX, CEILING_MIN } from "./droneCapacity";
 
@@ -34,6 +36,18 @@ export const defaultSetup: HostSetup = {
 };
 
 const SETUP_KEY = "dronedraw:host-setup";
+const REUSE_PARAM = "code";
+
+/** The setup for a game that already has players: creating it keeps this code, so the phones stay in. */
+export function setupPath(code: string): string {
+  return `/host?${REUSE_PARAM}=${encodeURIComponent(code)}`;
+}
+
+/** The code from `setupPath`, only if this screen hosts that game (client only). */
+export function loadReuseCode(): string | null {
+  const code = normalizeGameCode(new URLSearchParams(window.location.search).get(REUSE_PARAM) ?? "");
+  return isValidGameCode(code) && loadHostGame(code) ? code : null;
+}
 const gameKey = (code: string) => `dronedraw:game:${code}`;
 
 export function loadSetup(): HostSetup {
@@ -56,13 +70,30 @@ export function saveHostGame(game: Omit<HostGame, "createdAt">) {
   localStorage.setItem(gameKey(game.code), JSON.stringify(stored));
 }
 
-export function loadHostGame(code: string): HostGame | null {
+function parseHostGame(raw: string | null): HostGame | null {
   try {
-    const raw = localStorage.getItem(gameKey(code));
     if (!raw) return null;
     const result = hostGameSchema.safeParse(JSON.parse(raw));
     return result.success ? result.data : null;
   } catch {
     return null;
   }
+}
+
+export function loadHostGame(code: string): HostGame | null {
+  return parseHostGame(localStorage.getItem(gameKey(code)));
+}
+
+function subscribeStorage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+/**
+ * The stored game, read again every time the screen shows: Next keeps a visited page alive (Activity), so after
+ * Change game mode the lobby must notice the new settings. Null on the server.
+ */
+export function useHostGame(code: string): HostGame | null {
+  const raw = useSyncExternalStore(subscribeStorage, () => localStorage.getItem(gameKey(code)), () => null);
+  return useMemo(() => parseHostGame(raw), [raw]);
 }

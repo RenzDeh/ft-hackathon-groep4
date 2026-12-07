@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useElapsed } from "@/components/game/useElapsed";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { CodeTiles } from "@/components/ui/CodeTiles";
 import { cn } from "@/components/ui/cn";
@@ -29,7 +31,8 @@ import { writeDroneLog } from "@/lib/drone";
 import { useChannel } from "@/lib/realtime";
 import { channels, parseSwarmMessage, type GameMessage, type GameState, type Player, type SwarmMessage } from "@/lib/types";
 import { applyRoundMessage, type PhoneRound } from "../../play/[code]/round";
-import { loadHostGame, type HostGame } from "../setupStorage";
+import { setupPath, useHostGame, type HostGame } from "../setupStorage";
+import { HostGameOver } from "./HostGameOver";
 import { HostRound, type Announcement } from "./HostRound";
 import { PlayerLinks, type SendToPlayer } from "./PlayerLinks";
 import { roomPath, useRoomLink } from "./roomLink";
@@ -45,6 +48,7 @@ function noopSubscribe() {
 
 export function HostLobby({ code }: { code: string }) {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const hostGame = useHostGame(code);
   if (!isClient) {
     return (
       <p role="status" className="p-10 text-body-lg text-on-sky-muted">
@@ -52,9 +56,9 @@ export function HostLobby({ code }: { code: string }) {
       </p>
     );
   }
-  const hostGame = loadHostGame(code);
   if (!hostGame) return <MissingGame code={code} />;
-  return <Lobby code={code} hostGame={hostGame} />;
+  // New settings for this code (Change game mode) mean a fresh lobby, even if Next kept the old one alive.
+  return <Lobby key={hostGame.createdAt} code={code} hostGame={hostGame} />;
 }
 
 function MissingGame({ code }: { code: string }) {
@@ -91,6 +95,7 @@ function isLocalOnly(origin: string) {
 }
 
 function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
+  const router = useRouter();
   const [game, setGame] = useState<GameState>(() => createGame(code, hostGame.settings));
   const gameRef = useRef(game);
   const sendAllRef = useRef<(msg: GameMessage) => boolean>(() => false);
@@ -279,6 +284,9 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     return () => clearInterval(id);
   }, [inTurn, dispatch]);
 
+  // After the last round the word and the round's points stay up a few seconds, then the final scores.
+  const finalScreen = useElapsed(game.phase === "game_over" ? (view?.endedAt ?? 0) : null, ROUND_END_SECONDS * 1000);
+
   // Only real phones join: without Supabase nobody can, and the lobby says so.
   const players: Player[] = presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }));
   const missing = Math.max(0, MIN_PLAYERS - players.length);
@@ -298,6 +306,33 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
       return startGame(state, pool.words);
     });
     setStarting(false);
+  }
+
+  /** Same players (whoever's phone is still here) and settings, scores back to 0, straight into round 1. */
+  function playAgain() {
+    room.send({ type: "reset" });
+    setStopped(false);
+    setReturnNotice(null);
+    setAnnouncement(null);
+    void start();
+  }
+
+  /** Back to the setup with this game's values; the code stays, so the phones stay in the game. */
+  function changeMode() {
+    router.push(setupPath(code));
+  }
+
+  if (game.phase === "game_over" && finalScreen) {
+    return (
+      <HostGameOver
+        game={game}
+        onlineCount={players.length}
+        starting={starting}
+        onPlayAgain={playAgain}
+        onChangeMode={changeMode}
+        badge={<ConnectionBadge connected={connected} />}
+      />
+    );
   }
 
   if (game.phase !== "lobby") {
@@ -427,7 +462,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
             <SettingChip>
               {hostGame.area === "indoor" ? `Indoor · ${hostGame.ceilingHeight?.toFixed(1)} m` : "Outdoor"}
             </SettingChip>
-            <Link href="/host" className="ml-auto text-label text-ink-muted underline underline-offset-4 hover:text-ink">
+            <Link href={setupPath(code)} className="ml-auto text-label text-ink-muted underline underline-offset-4 hover:text-ink">
               Change settings
             </Link>
           </div>

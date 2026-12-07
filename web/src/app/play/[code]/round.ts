@@ -26,6 +26,8 @@ export type PhoneRound = {
   endReason: RoundEndMessage["reason"] | null;
   /** The last round_end said the game is over. */
   gameOver: boolean;
+  /** When the last round_end arrived (null while the round runs): the game-over screen follows a few seconds later. */
+  endedAt: number | null;
   guessedIds: string[];
   /** Points each player got this round (for "You got it! +120"). */
   gains: Record<string, number>;
@@ -64,7 +66,10 @@ export function nextDrawerId(round: PhoneRound): string | null {
 export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, now: number = Date.now()): PhoneRound | null {
   switch (msg.type) {
     case "start_round": {
-      const same = round !== null && round.round === msg.round && round.drawerId === msg.drawerId;
+      // After a game over, the next start_round is a new game (Play again): never the same turn, scores from 0.
+      const newGame = round?.gameOver ?? false;
+      const same = !newGame && round !== null && round.round === msg.round && round.drawerId === msg.drawerId;
+      const scores = newGame ? [] : (round?.scores ?? []);
       if (same && round.phase === "choosing") return { ...round, wordOptions: msg.wordOptions ?? round.wordOptions };
       if (same) return round;
       const fresh: PhoneRound = {
@@ -83,10 +88,11 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         strokes: [],
         droneCount: msg.droneCount,
         drawingDone: false,
-        scores: round?.scores ?? [],
-        startScores: round?.scores ?? [],
+        scores,
+        startScores: scores,
         endReason: null,
         gameOver: false,
+        endedAt: null,
         guessedIds: [],
         gains: {},
         bubbles: {},
@@ -155,6 +161,7 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         scores: msg.scores,
         endReason: msg.reason,
         gameOver: msg.gameOver,
+        endedAt: now,
       };
       return msg.word ? withLine(ended, { text: `The word was ${msg.word}`, tone: "system" }, now) : ended;
     }
