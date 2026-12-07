@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { DEFAULT_STAGE, reserveCount, standbyPositions, type Stage } from "./swarm";
+import { DEFAULT_STAGE, distance3, reserveCount, standbyPositions, type Stage } from "./swarm";
 import type {
   Drone,
   DroneCommandMessage,
@@ -290,10 +290,6 @@ export function writeDroneLog(entry: DroneLogInput) {
 // Free = parked, healthy and enough battery to fly a round.
 function isFree(drone: SwarmDrone) {
   return drone.status === "standby" && !drone.target && !drone.stopped && drone.battery >= LOW_BATTERY;
-}
-
-function distance3(a: Vec3, b: Vec3) {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
 // The nearest free standby drone flies to the point the failed drone left behind.

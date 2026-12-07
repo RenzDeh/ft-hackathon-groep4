@@ -50,7 +50,8 @@ type ToHost = z.infer<typeof toHostSchema>;
 const ROOM_TIMEOUT_MS = 2000;
 export const ROOM_HEARTBEAT_MS = 500;
 
-function useChannel<In, Out>(code: string, schema: z.ZodType<In>, onMessage: (msg: In) => void) {
+/** A link between two tabs of this browser (host screen and room page), not Supabase: see useChannel in lib/realtime.ts for that. */
+function useTabChannel<In, Out>(code: string, schema: z.ZodType<In>, onMessage: (msg: In) => void) {
   const channel = useRef<BroadcastChannel | null>(null);
   const handler = useRef(onMessage);
   useEffect(() => {
@@ -78,7 +79,7 @@ export function useRoomLink(code: string, onHello: () => void, onEmergencyStop?:
   const [lastSeen, setLastSeen] = useState(0);
   const [open, setOpen] = useState(false);
 
-  const send = useChannel<ToHost, ToRoom>(code, toHostSchema, (msg) => {
+  const send = useTabChannel<ToHost, ToRoom>(code, toHostSchema, (msg) => {
     if (msg.type === "hello") {
       onHello();
       return;
@@ -106,7 +107,7 @@ export function useRoomLink(code: string, onHello: () => void, onEmergencyStop?:
 
 /** Room side: hears the host, reports progress. */
 export function useHostLink(code: string, onMessage: (msg: ToRoom) => void) {
-  const send = useChannel<ToRoom, ToHost>(code, toRoomSchema, onMessage);
+  const send = useTabChannel<ToRoom, ToHost>(code, toRoomSchema, onMessage);
   useEffect(() => {
     send({ type: "hello" });
   }, [send]);
