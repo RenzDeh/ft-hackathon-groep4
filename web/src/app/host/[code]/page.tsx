@@ -1,17 +1,26 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
+import { HostLobby } from "./HostLobby";
 
-/** Hostscherm (projector): QR-code, game-instellingen, 3D-zwerm live. */
+export const metadata: Metadata = {
+  title: "Lobby · Drone Draw",
+};
+
 export default function HostPage({ params }: PageProps<"/host/[code]">) {
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <Suspense fallback={<h1 className="text-2xl font-bold">Host</h1>}>
-        <Title params={params} />
-      </Suspense>
-    </main>
+    <Suspense
+      fallback={
+        <p role="status" className="p-10 text-body-lg text-on-sky-muted">
+          Opening the lobby…
+        </p>
+      }
+    >
+      <Lobby params={params} />
+    </Suspense>
   );
 }
 
-async function Title({ params }: { params: PageProps<"/host/[code]">["params"] }) {
+async function Lobby({ params }: { params: PageProps<"/host/[code]">["params"] }) {
   const { code } = await params;
-  return <h1 className="text-2xl font-bold">Host · game {code}</h1>;
+  return <HostLobby code={code.toUpperCase()} />;
 }
