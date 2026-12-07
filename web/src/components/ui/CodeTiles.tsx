@@ -14,7 +14,7 @@ export function CodeTiles({ code, size = "lg", className }: { code: string; size
             TILE_COLORS[i % TILE_COLORS.length],
             i % 2 === 0 ? "-rotate-2" : "rotate-2",
             size === "lg"
-              ? "h-20 w-16 text-[52px] sm:h-28 sm:w-22 sm:text-[76px] xl:h-32 xl:w-26 xl:text-[92px]"
+              ? "h-16 w-12 text-[40px] min-[400px]:h-20 min-[400px]:w-16 min-[400px]:text-[52px] sm:h-28 sm:w-22 sm:text-[76px] xl:h-32 xl:w-26 xl:text-[92px]"
               : "h-16 w-13 text-[40px]",
           )}
           style={{ animationDelay: `${i * 70}ms` }}

@@ -276,11 +276,15 @@ function Announce({ name, points }: { name: string; points: number }) {
     <p
       role="status"
       className={cn(
-        "pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 animate-pop-in whitespace-nowrap rounded-pill border-3 border-ink bg-lime px-5 py-2",
+        "pointer-events-none absolute top-3 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 animate-pop-in rounded-pill border-3 border-ink bg-lime px-5 py-2",
         "font-display text-heading-3 text-ink shadow-chunky lg:text-heading-1",
       )}
     >
-      {name} guessed it! <span className="tabular-nums">+{points}</span>
+      {/* A long name gets cut off, the points never do. */}
+      <span className="truncate">{name}</span>
+      <span className="shrink-0 whitespace-pre">
+        {" "}guessed it! <span className="tabular-nums">+{points}</span>
+      </span>
     </p>
   );
 }
