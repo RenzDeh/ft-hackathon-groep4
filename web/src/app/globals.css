@@ -1,197 +1,247 @@
 @import "tailwindcss";
 
-/* Drone Games design system, source: design-system/tokens.json */
-/* Night (dark) is the default theme everywhere; Day is opt-in with data-theme="light" */
+/* Drone Games design system "Arcade", source: design-system/tokens.json */
+/* Night sky full of drone lights, chunky paper cards with a thick ink outline and a hard shadow */
 
 :root {
   color-scheme: dark;
 
-  /* Surfaces and lines */
-  --surface: #0b0f14;
-  --surface-raised: #141a22;
-  --surface-sunken: #06090c;
-  --line: #283241;
-  --line-strong: #627085;
+  /* Sky: the page background, a night sky behind everything */
+  --sky: #121a3d;
+  --sky-raised: #1c2656;
+  --sky-line: #2e3a78;
+  --on-sky: #ffffff;
+  --on-sky-muted: #aab2e6;
 
-  /* Text */
-  --ink: #eef2f6;
-  --ink-muted: #98a4b3;
+  /* Paper: cards and panels on the sky, always with an ink outline */
+  --paper: #fffaf0;
+  --paper-sunken: #f1ead9;
+  --ink: #121a3d;
+  --ink-muted: #545a82;
 
-  /* Brand: signal lime, the colour of a drone LED; one brand fill per screen */
-  --brand: #c8f53a;
-  --on-brand: #0f141a;
-  --brand-ink: #c8f53a;
-  --brand-soft: #1f2a0a;
+  /* Arcade colours: fills with ink text on top, also the drone LED colours */
+  --yellow: #ffd23f;
+  --pink: #ff5fa2;
+  --cyan: #38d4ff;
+  --lime: #b8f03a;
+  --orange: #ff8a3d;
+  --violet: #a78bfa;
+  --red: #ff5a4e;
 
-  /* Accent: drone cyan, the swarm itself */
-  --accent: #38d4ff;
-  --on-accent: #0f141a;
-  --accent-ink: #38d4ff;
+  /* Meaning: primary action, status (always with a word), focus */
+  --primary: var(--yellow);
+  --success: var(--lime);
+  --warning: var(--orange);
+  --danger: var(--red);
+  --focus: #e8207a;
 
-  /* Status: always paired with a word, never colour alone */
-  --success: #7ab8ff;
-  --success-soft: #12233a;
-  --warning: #ffc23d;
-  --warning-soft: #2e2410;
-  --danger: #ff6a4d;
-  --on-danger: #0f141a;
-  --danger-soft: #3a1712;
-
-  /* Focus ring */
-  --focus: #c8f53a;
-
-  /* Drawing canvas and 3D room, dark in both themes */
-  --canvas: #10161e;
-  --canvas-grid: #1e2833;
-
-  /* Drawing colours, also the drone LED colours; only on canvas and in the sim */
+  /* Drawing board and 3D room */
+  --canvas: #0e1430;
+  --canvas-grid: #1f2a5c;
   --stroke-white: #f4f7fa;
-  --stroke-lime: #c8f53a;
-  --stroke-cyan: #38d4ff;
-  --stroke-yellow: #ffd23f;
-  --stroke-orange: #ff8a3d;
-  --stroke-pink: #ff5fa2;
-  --stroke-violet: #a78bfa;
-  --stroke-red: #ff4d4d;
 
-  /* Depth */
-  --shadow-raised-value: 0 1px 0 0 #ffffff0f inset, 0 16px 40px -12px #000000b3;
-  --shadow-glow-value: 0 0 0 1px #c8f53a59, 0 0 32px 0 #c8f53a40;
+  /* Motion */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Day theme: values that differ from Night */
-[data-theme="light"] {
-  color-scheme: light;
-  --surface: #f5f6f2;
-  --surface-raised: #ffffff;
-  --surface-sunken: #e9ebe5;
-  --line: #cfd4cb;
-  --line-strong: #79828c;
-  --ink: #0f141a;
-  --ink-muted: #4c5663;
-  --brand-ink: #476500;
-  --brand-soft: #eef8d0;
-  --accent-ink: #00698a;
-  --success: #1557a8;
-  --success-soft: #e3eefc;
-  --warning: #8a5a00;
-  --warning-soft: #fbf1dc;
-  --danger: #b3261e;
-  --on-danger: #ffffff;
-  --danger-soft: #fbe5e1;
-  --focus: #00698a;
-  --shadow-raised-value: 0 1px 2px 0 #0f141a14, 0 12px 32px -12px #0f141a2e;
-  --shadow-glow-value: 0 0 0 1px #476500, 0 8px 24px -8px #47650066;
-}
-
-/* Tailwind utilities: bg-surface, text-ink, bg-brand, text-on-brand, border-line-strong, ... */
 @theme inline {
-  --color-surface: var(--surface);
-  --color-surface-raised: var(--surface-raised);
-  --color-surface-sunken: var(--surface-sunken);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
+  --color-sky: var(--sky);
+  --color-sky-raised: var(--sky-raised);
+  --color-sky-line: var(--sky-line);
+  --color-on-sky: var(--on-sky);
+  --color-on-sky-muted: var(--on-sky-muted);
+  --color-paper: var(--paper);
+  --color-paper-sunken: var(--paper-sunken);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
-  --color-brand: var(--brand);
-  --color-on-brand: var(--on-brand);
-  --color-brand-ink: var(--brand-ink);
-  --color-brand-soft: var(--brand-soft);
-  --color-accent: var(--accent);
-  --color-on-accent: var(--on-accent);
-  --color-accent-ink: var(--accent-ink);
+  --color-yellow: var(--yellow);
+  --color-pink: var(--pink);
+  --color-cyan: var(--cyan);
+  --color-lime: var(--lime);
+  --color-orange: var(--orange);
+  --color-violet: var(--violet);
+  --color-red: var(--red);
+  --color-primary: var(--primary);
   --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
-  --color-on-danger: var(--on-danger);
-  --color-danger-soft: var(--danger-soft);
   --color-focus: var(--focus);
   --color-canvas: var(--canvas);
   --color-canvas-grid: var(--canvas-grid);
   --color-stroke-white: var(--stroke-white);
-  --color-stroke-lime: var(--stroke-lime);
-  --color-stroke-cyan: var(--stroke-cyan);
-  --color-stroke-yellow: var(--stroke-yellow);
-  --color-stroke-orange: var(--stroke-orange);
-  --color-stroke-pink: var(--stroke-pink);
-  --color-stroke-violet: var(--stroke-violet);
-  --color-stroke-red: var(--stroke-red);
 
-  --shadow-raised: var(--shadow-raised-value);
-  --shadow-glow: var(--shadow-glow-value);
+  /* Fonts, loaded with next/font in layout.tsx */
+  --font-display: var(--font-lilita), "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-sans: var(--font-nunito), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Consolas, monospace;
 
-  /* Font families, loaded with next/font in layout.tsx */
-  --font-display: var(--font-bricolage), var(--font-geist-sans), system-ui, sans-serif;
-  --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --ease-pop: var(--ease-pop);
 }
 
 @theme {
-  /* Spacing: Tailwind's 4px scale already matches space-1 to space-16 (p-1 = 4px, p-16 = 64px) */
+  /* Touch targets */
   --spacing-tap-min: 48px;
-  --spacing-tap-lg: 60px;
+  --spacing-tap-lg: 64px;
 
-  /* Radius: rounded-xs, rounded-sm, rounded-md, rounded-lg, rounded-pill */
-  --radius-xs: 6px;
+  /* Radius */
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 24px;
+  --radius-xl: 32px;
   --radius-pill: 999px;
 
-  /* Type scale: text-display-xl, text-heading-1, text-body, text-label, text-code-xl, ... */
+  /* Chunky hard shadows: things sit on the page like game pieces */
+  --shadow-chunky-sm: 0 3px 0 0 #121a3d;
+  --shadow-chunky: 0 5px 0 0 #121a3d;
+  --shadow-chunky-lg: 0 8px 0 0 #121a3d;
+  --shadow-panel: 0 8px 0 0 #0a0f26, 0 24px 48px -12px #00000099;
+
+  /* Type: Lilita One for anything loud, Nunito for reading */
   --text-display-xl: 120px;
-  --text-display-xl--line-height: 108px;
-  --text-display-xl--letter-spacing: -0.03em;
-  --text-display-xl--font-weight: 800;
+  --text-display-xl--line-height: 104px;
+  --text-display-xl--letter-spacing: 0.01em;
   --text-display-lg: 72px;
   --text-display-lg--line-height: 72px;
-  --text-display-lg--letter-spacing: -0.025em;
-  --text-display-lg--font-weight: 800;
-  --text-heading-1: 44px;
-  --text-heading-1--line-height: 48px;
-  --text-heading-1--letter-spacing: -0.02em;
-  --text-heading-1--font-weight: 700;
-  --text-heading-2: 30px;
+  --text-display-lg--letter-spacing: 0.01em;
+  --text-heading-1: 48px;
+  --text-heading-1--line-height: 52px;
+  --text-heading-1--letter-spacing: 0.01em;
+  --text-heading-2: 32px;
   --text-heading-2--line-height: 36px;
-  --text-heading-2--letter-spacing: -0.015em;
-  --text-heading-2--font-weight: 700;
-  --text-heading-3: 22px;
+  --text-heading-2--letter-spacing: 0.01em;
+  --text-heading-3: 24px;
   --text-heading-3--line-height: 28px;
-  --text-heading-3--letter-spacing: -0.01em;
-  --text-heading-3--font-weight: 700;
+  --text-heading-3--letter-spacing: 0.01em;
   --text-body-lg: 22px;
   --text-body-lg--line-height: 32px;
-  --text-body: 16px;
-  --text-body--line-height: 24px;
-  --text-label: 15px;
+  --text-body-lg--font-weight: 700;
+  --text-body: 17px;
+  --text-body--line-height: 26px;
+  --text-body--font-weight: 600;
+  --text-label: 16px;
   --text-label--line-height: 20px;
-  --text-label--font-weight: 600;
-  --text-caption: 12px;
+  --text-label--font-weight: 800;
+  --text-caption: 13px;
   --text-caption--line-height: 16px;
-  --text-caption--letter-spacing: 0.06em;
-  --text-caption--font-weight: 600;
+  --text-caption--letter-spacing: 0.08em;
+  --text-caption--font-weight: 800;
   --text-code-xl: 96px;
   --text-code-xl--line-height: 96px;
-  --text-code-xl--letter-spacing: 0.08em;
-  --text-code-xl--font-weight: 600;
-  --text-numeral: 40px;
+  --text-code-xl--letter-spacing: 0.06em;
+  --text-numeral: 44px;
   --text-numeral--line-height: 44px;
-  --text-numeral--font-weight: 600;
   --text-code: 14px;
   --text-code--line-height: 20px;
-  --text-code--font-weight: 500;
+
+  /* Animations: utilities animate-pop-in, animate-float, animate-twinkle, animate-wiggle, animate-shake, animate-bob */
+  --animate-pop-in: pop-in 420ms var(--ease-pop) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-twinkle: twinkle 3s ease-in-out infinite;
+  --animate-wiggle: wiggle 600ms ease-in-out;
+  --animate-shake: shake 500ms ease-in-out infinite;
+  --animate-bob: bob 2.4s ease-in-out infinite;
+  --animate-slide-in: slide-in 360ms var(--ease-out) both;
+  --animate-light-up: light-up 5s ease-in-out infinite both;
+
+  /* A drone flies in from standby, holds its spot in the drawing, then flies back */
+  @keyframes light-up {
+    0% { opacity: 0.15; transform: translateY(24px) scale(0.5); }
+    12%, 70% { opacity: 1; transform: none; }
+    85%, 100% { opacity: 0.15; transform: translateY(24px) scale(0.5); }
+  }
+
+  @keyframes pop-in {
+    0% { opacity: 0; transform: scale(0.6) translateY(12px); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(6px, -10px); }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 1; }
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-4deg) scale(1.04); }
+    75% { transform: rotate(3deg) scale(1.04); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-3px) rotate(-2deg); }
+    40% { transform: translateX(3px) rotate(2deg); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes slide-in {
+    0% { opacity: 0; transform: translateX(32px); }
+    100% { opacity: 1; transform: none; }
+  }
 }
 
 body {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--sky);
+  color: var(--on-sky);
   font-family: var(--font-sans);
+  font-weight: 600;
 }
 
-/* Focus: solid 3px ring, 2px away from the element, at least 3:1 on every surface */
+/* Focus: solid 3px pink ring, 2px away, readable on sky and on paper */
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Chunky range slider: thick ink track, yellow knob with a hard shadow */
+.arcade-range {
+  appearance: none;
+  width: 100%;
+  height: 48px;
+  background: transparent;
+  cursor: pointer;
+}
+.arcade-range::-webkit-slider-runnable-track {
+  height: 16px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-sunken);
+}
+.arcade-range::-moz-range-track {
+  height: 10px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-sunken);
+}
+.arcade-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  margin-top: -13px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--yellow);
+  box-shadow: 0 4px 0 0 var(--ink);
+}
+.arcade-range::-moz-range-thumb {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--yellow);
+  box-shadow: 0 4px 0 0 var(--ink);
+}
+
+/* Reduced motion: no bouncing or floating, only instant changes */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

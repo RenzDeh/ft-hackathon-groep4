@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { cn } from "./cn";
 
-const RADIUS = 28;
+const RADIUS = 26;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 function subscribe(onTick: () => void) {
@@ -17,12 +17,6 @@ function currentSecond() {
 
 function serverSecond() {
   return null;
-}
-
-function format(seconds: number) {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 export function Timer({
@@ -41,35 +35,29 @@ export function Timer({
     nowSecond === null
       ? totalSeconds
       : Math.max(0, Math.min(totalSeconds, Math.ceil(endsAt / 1000) - nowSecond));
-  const hurry = left <= hurryAt;
+  const hurry = left > 0 && left <= hurryAt;
   const fraction = totalSeconds > 0 ? left / totalSeconds : 0;
 
   return (
     <div
       role="timer"
       aria-label={`${left} seconds left`}
-      className={cn("inline-flex items-center gap-3", className)}
+      className={cn("relative inline-grid size-20 place-items-center", hurry && "animate-shake", className)}
     >
-      <svg viewBox="0 0 64 64" className="size-16 -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={RADIUS} fill="none" strokeWidth="6" className="stroke-surface-sunken" />
+      <svg viewBox="0 0 64 64" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+        <circle cx="32" cy="32" r="30" className="fill-paper stroke-ink" strokeWidth="3" />
         <circle
           cx="32"
           cy="32"
           r={RADIUS}
           fill="none"
-          strokeWidth="6"
-          strokeLinecap="round"
+          strokeWidth="7"
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={CIRCUMFERENCE * (1 - fraction)}
-          className={cn(
-            "transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none",
-            hurry ? "stroke-warning" : "stroke-accent",
-          )}
+          className={cn("transition-[stroke-dashoffset] duration-1000 ease-linear", hurry ? "stroke-danger" : "stroke-cyan")}
         />
       </svg>
-      <span className={cn("font-mono text-numeral tabular-nums", hurry ? "text-warning" : "text-ink")}>
-        {format(left)}
-      </span>
+      <span className="relative font-display text-[28px] leading-none text-ink tabular-nums">{left}</span>
     </div>
   );
 }

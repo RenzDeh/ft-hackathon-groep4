@@ -1,75 +1,98 @@
 import Link from "next/link";
+import { buttonClasses } from "@/components/ui/Button";
+import { cn } from "@/components/ui/cn";
+import { DroneLogo, SwarmStar } from "@/components/ui/DroneLogo";
+import { Panel } from "@/components/ui/Panel";
 import { JoinForm } from "./JoinForm";
 
-const swarm = [
-  [0, 3], [1, 2], [2, 1], [3, 1], [4, 2], [5, 1], [6, 0],
+const STEPS = [
+  { n: "1", title: "Draw", text: "One player draws a secret word on their phone.", color: "bg-yellow" },
+  { n: "2", title: "Fly", text: "The drone swarm flies into the shape, light by light.", color: "bg-cyan" },
+  { n: "3", title: "Guess", text: "Everyone else races to guess it. Faster means more points.", color: "bg-pink" },
 ];
-
-function SwarmMark() {
-  return (
-    <svg viewBox="0 0 168 96" className="h-16 w-auto" aria-hidden>
-      {Array.from({ length: 7 * 4 }, (_, i) => {
-        const col = i % 7;
-        const row = Math.floor(i / 7);
-        const lit = swarm.some(([c, r]) => c === col && r === row);
-        return (
-          <circle
-            key={i}
-            cx={12 + col * 24}
-            cy={12 + row * 24}
-            r={lit ? 7 : 3}
-            className={lit ? "fill-brand-ink" : "fill-line-strong"}
-          />
-        );
-      })}
-    </svg>
-  );
-}
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-10 px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-12">
-      <header className="flex flex-col gap-4">
-        <SwarmMark />
-        <h1 className="font-display text-heading-1 sm:text-display-lg">Drone Draw</h1>
-        <p className="max-w-xl text-body text-ink-muted sm:text-body-lg">
-          Draw on your phone. A drone swarm draws it in the sky. The others guess what it is.
+    <main className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-10 px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-16">
+      <header className="flex flex-col gap-6">
+        <div className="flex items-end gap-4">
+          <SwarmStar className="size-20 shrink-0 sm:size-28" />
+          <span className="mb-2 rounded-pill border-2 border-sky-line px-3 py-1 text-caption uppercase text-on-sky-muted">
+            A party game with real drones
+          </span>
+        </div>
+        <DroneLogo />
+        <p className="max-w-lg text-body-lg text-on-sky-muted">
+          You draw it on your phone. A swarm of drones draws it in the sky. Your friends guess.
         </p>
+
+        <ol className="hidden gap-3 lg:grid">
+          {STEPS.map((step, i) => (
+            <li
+              key={step.n}
+              className="flex animate-pop-in items-center gap-4"
+              style={{ animationDelay: `${600 + i * 120}ms` }}
+            >
+              <span
+                className={cn(
+                  "grid size-12 shrink-0 place-items-center rounded-md border-3 border-ink font-display text-[26px] text-ink shadow-chunky-sm",
+                  step.color,
+                  i % 2 === 0 ? "-rotate-3" : "rotate-3",
+                )}
+              >
+                {step.n}
+              </span>
+              <span className="text-body">
+                <span className="font-display text-[22px] tracking-[0.02em] text-on-sky">{step.title}. </span>
+                <span className="text-on-sky-muted">{step.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section
-          aria-labelledby="join-title"
-          className="flex flex-col gap-4 rounded-lg border border-line bg-surface-raised p-4 sm:p-6"
-        >
-          <div className="flex flex-col gap-1">
-            <h2 id="join-title" className="font-display text-heading-3">
-              Join a game
-            </h2>
-            <p className="text-body text-ink-muted">Enter the code on the big screen.</p>
-          </div>
+      <div className="flex flex-col gap-6">
+        <Panel aria-labelledby="join-title" className="flex animate-pop-in flex-col gap-2 [animation-delay:200ms]">
+          <h2 id="join-title" className="font-display text-heading-2">
+            Join a game
+          </h2>
           <JoinForm />
-        </section>
+        </Panel>
 
-        <section
+        <Panel
+          tone="sky"
           aria-labelledby="host-title"
-          className="flex flex-col justify-between gap-4 rounded-lg border border-line bg-surface-raised p-4 sm:p-6"
+          className="flex animate-pop-in flex-col gap-4 [animation-delay:320ms] sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex flex-col gap-1">
             <h2 id="host-title" className="font-display text-heading-3">
-              Host a game
+              Got the big screen?
             </h2>
-            <p className="text-body text-ink-muted">
-              Run the game on a laptop or projector. Pick a swarm, invite players and watch the drones draw.
-            </p>
+            <p className="text-body text-on-sky-muted">Host on a laptop or projector and pick a swarm.</p>
           </div>
-          <Link
-            href="/host"
-            className="inline-flex min-h-tap-lg w-full items-center justify-center rounded-md border border-line-strong bg-surface text-[18px] leading-6 font-semibold text-ink transition-transform duration-120 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
-          >
+          <Link href="/host" className={cn(buttonClasses({ variant: "cyan" }), "shrink-0")}>
             Host a game
           </Link>
-        </section>
+        </Panel>
+
+        <ol className="grid gap-3 lg:hidden">
+          {STEPS.map((step) => (
+            <li key={step.n} className="flex items-center gap-3">
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-md border-3 border-ink font-display text-[20px] text-ink",
+                  step.color,
+                )}
+              >
+                {step.n}
+              </span>
+              <span className="text-body text-on-sky-muted">
+                <span className="font-display tracking-[0.02em] text-on-sky">{step.title}. </span>
+                {step.text}
+              </span>
+            </li>
+          ))}
+        </ol>
       </div>
     </main>
   );
