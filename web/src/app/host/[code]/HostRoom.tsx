@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SwarmConsole } from "@/components/sim/SwarmConsole";
 import { useSwarmLink } from "@/components/sim/useSwarmLink";
 import { buttonClasses } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { emergencyStop } from "@/lib/drone";
-import type { Drone, Stroke } from "@/lib/types";
+import { stageFor } from "@/lib/swarm";
+import type { Drone, GameSettings, Stroke } from "@/lib/types";
 import { loadHostGame } from "../setupStorage";
 import { useHostLink, type RoomProgress, type ToRoom } from "./roomLink";
 import { useReportProgress, useRoomSwarm } from "./useRoomSwarm";
@@ -49,12 +50,19 @@ export function HostRoom({ code }: { code: string }) {
       </main>
     );
   }
-  return <Room code={code} swarmId={hostGame.settings.swarmId} />;
+  return <Room code={code} settings={hostGame.settings} />;
 }
 
-function Room({ code, swarmId }: { code: string; swarmId: string }) {
-  const sim = useRoomSwarm(swarmId, REALTIME_READY);
-  const [flight, setFlight] = useState<{ key: string; strokes: Stroke[] }>({ key: "", strokes: NO_STROKES });
+function Room({ code, settings }: { code: string; settings: GameSettings }) {
+  const { swarmId, area, ceilingHeight, droneCount } = settings;
+  // The same stage as the ink on the phones: the play area of the setup and the game's drones.
+  const stage = useMemo(() => stageFor({ area, ceilingHeight, droneCount }), [area, ceilingHeight, droneCount]);
+  const sim = useRoomSwarm(swarmId, REALTIME_READY, stage);
+  const [flight, setFlight] = useState<{ key: string; turn: string; strokes: Stroke[] }>({
+    key: "",
+    turn: "",
+    strokes: NO_STROKES,
+  });
   const [hostSeen, setHostSeen] = useState(false);
   const report = useRef<(progress: RoomProgress) => void>(() => {});
   const startReturn = useReportProgress(sim.swarm, (progress) => report.current(progress));
@@ -72,14 +80,14 @@ function Room({ code, swarmId }: { code: string; swarmId: string }) {
     }
     if (msg.type === "reset") {
       sim.reset();
-      setFlight({ key: "", strokes: NO_STROKES });
+      setFlight({ key: "", turn: "", strokes: NO_STROKES });
       return;
     }
     // The host repeats its state (when the room opens, when it changes): only a new flight plan moves the drones.
     const key = `${msg.turn}:${msg.drones}`;
     if (key === flight.key) return;
     if (msg.drones === "standby") startReturn();
-    setFlight({ key, strokes: msg.drones === "flying" && msg.strokes.length > 0 ? msg.strokes : NO_STROKES });
+    setFlight({ key, turn: msg.turn, strokes: msg.drones === "flying" && msg.strokes.length > 0 ? msg.strokes : NO_STROKES });
   });
   useEffect(() => {
     report.current = (progress) => send({ type: "progress", ...progress });
@@ -93,6 +101,8 @@ function Room({ code, swarmId }: { code: string; swarmId: string }) {
           link={link}
           drones={sim.drones}
           strokes={flight.strokes}
+          stage={stage}
+          turn={flight.turn}
           onLog={sim.onLog}
           variant="host"
           onEmergencyStop={(msg) => send({ type: "emergency_stop", reason: msg.reason ?? "Emergency stop pressed in the room" })}

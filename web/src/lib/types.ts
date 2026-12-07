@@ -15,10 +15,26 @@ export type GameMode = z.infer<typeof gameModeSchema>;
 export const gamePhaseSchema = z.enum(["lobby", "choosing_word", "drawing", "round_end", "game_over"]);
 export type GamePhase = z.infer<typeof gamePhaseSchema>;
 
+/** Where the drones fly: a room (the ceiling limits the drawing board) or the open sky. */
+export const playAreaSchema = z.enum(["indoor", "outdoor"]);
+export type PlayArea = z.infer<typeof playAreaSchema>;
+
+export const CEILING_MIN = 2;
+export const CEILING_MAX = 10;
+export const ceilingHeightSchema = z.number().min(CEILING_MIN).max(CEILING_MAX);
+
+/** At most this many drones draw: the board grows with them (stageFor in swarm.ts). */
+export const MAX_DRONES = 500;
+
 export const gameSettingsSchema = z.object({
   mode: gameModeSchema,
   swarmId: z.guid(),
-  droneCount: z.number().int().min(1).max(100),
+  /** Drones that draw (virtual), so the drawer's ink. Reserves and the real drone come on top. */
+  droneCount: z.number().int().min(1).max(MAX_DRONES),
+  /** Missing in a game saved before play areas existed: indoor with a 10 m ceiling. */
+  area: playAreaSchema.default("indoor"),
+  /** Indoor only; null outdoors. */
+  ceilingHeight: ceilingHeightSchema.nullable().default(CEILING_MAX),
   rounds: z.number().int().min(1).max(10),
   drawTimeSeconds: z.number().int().min(20).max(240),
   chooseTimeSeconds: z.number().int().min(5).max(60),
@@ -118,7 +134,10 @@ export const startRoundSchema = z.object({
   chooseEndsAt: z.number(),
   wordOptions: z.array(z.string()).length(3).optional(),
   /** Drones in this game = how much ink the drawer has. */
-  droneCount: z.number().int().min(1).max(100),
+  droneCount: z.number().int().min(1).max(MAX_DRONES),
+  /** Where the drones fly: with droneCount it sets the board size, so the ink (stageFor in swarm.ts). Missing: indoor, 10 m. */
+  area: playAreaSchema.optional(),
+  ceilingHeight: ceilingHeightSchema.nullable().optional(),
   /** Game mode: Repeat gives the drawer one path. Missing means skribbl. */
   mode: gameModeSchema.optional(),
 });

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
-import { mockDrones } from "@/lib/mocks";
+import { mockDrones, mockSwarms } from "@/lib/mocks";
 import { supabase } from "@/lib/supabase";
 import { droneSchema, type Drone } from "@/lib/types";
 
@@ -13,6 +13,12 @@ export type SwarmDronesSource = "database" | "mock";
 export type SwarmDrones = { drones: Drone[]; source: SwarmDronesSource } | null;
 
 const MOCK: SwarmDrones = { drones: mockDrones, source: "mock" };
+const MOCKS = new Map<string, SwarmDrones>(mockSwarms.map(({ swarm, drones }) => [swarm.id, { drones, source: "mock" }]));
+
+/** The mock copy of this swarm (demo or outdoor), else the demo swarm. */
+function mockFor(swarmId: string): SwarmDrones {
+  return MOCKS.get(swarmId) ?? MOCK;
+}
 
 /**
  * The drones of a swarm from the `drones` table (CSV upload in /admin, or the
@@ -37,13 +43,13 @@ export function useSwarmDrones(swarmId: string): SwarmDrones {
         const drones = rows.success
           ? [...rows.data].sort((a, b) => Number(b.type === "real") - Number(a.type === "real"))
           : [];
-        setLoaded({ swarmId, result: drones.length > 0 ? { drones, source: "database" } : MOCK });
+        setLoaded({ swarmId, result: drones.length > 0 ? { drones, source: "database" } : mockFor(swarmId) });
       });
     return () => {
       active = false;
     };
   }, [swarmId]);
 
-  if (!SUPABASE_CONFIGURED) return MOCK;
+  if (!SUPABASE_CONFIGURED) return mockFor(swarmId);
   return loaded?.swarmId === swarmId ? loaded.result : null;
 }

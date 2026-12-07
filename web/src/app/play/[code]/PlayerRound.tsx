@@ -17,6 +17,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { Timer } from "@/components/ui/Timer";
 import { maxInkLength } from "@/lib/resample";
+import { stageFor } from "@/lib/swarm";
 import type { GameMessage, Player } from "@/lib/types";
 import { nextDrawerId, type PhoneRound } from "./round";
 
@@ -49,7 +50,8 @@ export function PlayerRound({
   const [ink, setInk] = useState({ turnKey, used: 0 });
   const [confirmClear, setConfirmClear] = useState(false);
   const inkUsed = ink.turnKey === turnKey ? ink.used : 0;
-  const maxInk = maxInkLength(round.droneCount);
+  // The same board as the sim flies (stageFor): full ink = exactly droneCount drones in the air.
+  const maxInk = maxInkLength(round.droneCount, stageFor(round).board.size);
   const inkLeft = maxInk > 0 ? Math.max(0, 1 - inkUsed / maxInk) : 0;
   const repeat = round.mode === "repeat";
   const drawing = round.drawerId === me.id;

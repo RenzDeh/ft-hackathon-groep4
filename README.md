@@ -49,6 +49,17 @@ Drone 2,virtual,
 - Komma of puntkomma als scheidingsteken (Excel), maximaal 200 drones
 - Heeft de swarm echte drones, dan krijgt hij `bridgeId` (standaard `bridge-1`, = `BRIDGE_ID` in `bridge/.env`)
 
+## Speelzone, bord en inkt
+
+Detail hangt af van het bord: drones blijven minstens 50 cm uit elkaar, dus op een bord van 5 m passen er maar 10 naast elkaar. Daarom groeit het bord mee met het aantal drones (`stageFor` in `web/src/lib/swarm.ts`). De inktbalk op de gsm, de vluchtplanning en de 3D-sim rekenen allemaal met diezelfde functie, dus ze kloppen altijd met elkaar.
+
+- **Drones in de game** (`droneCount`): alleen de virtuele drones die tekenen. De echte drone (dry run) en de reserves (10%, minstens 2, voor een crash) komen daarbovenop
+- **Bord**: `droneCount × 0,5 m / 5`, zodat de tekenaar altijd ongeveer 5 bordbreedtes lijn (inkt) heeft. Volle inkt = precies `droneCount` drones in de lucht
+- **Binnen**: de klas (16 × 36 m) met het plafond uit de setup. Het bord is maximaal `plafond − 0,6 m` (en 9,4 m breed), dus een laag plafond beperkt ook het aantal drones (maximaal 10 bordbreedtes inkt)
+- **Buiten**: een open veld zonder plafond, bord tot 40 m, tot 500 drones. Virtuele drones vliegen buiten 4 m/s, binnen 1 m/s
+- Voorbeelden: Demo swarm binnen (44 drones) geeft een bord van ~4,4 m; Outdoor show swarm buiten (272 drones) geeft een bord van ~27 m, met ~50 drones per fietswiel
+- Een tekening vertrekt binnen ~6 s (grote zwerm: kortere tijd tussen twee drones). Na de ronde vliegen alle drones tegelijk naar standby; start de volgende ronde terwijl er nog onderweg zijn, dan staan die meteen op hun plek
+
 ## Design system
 
 Kleuren, typografie, spacing en componenten staan in [design-system/](design-system/README.md). Lees de README daar voor je UI bouwt.

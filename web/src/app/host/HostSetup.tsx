@@ -18,6 +18,7 @@ import {
   type PlayArea,
 } from "./droneCapacity";
 import { clampDroneCount, generateGameCode } from "@/lib/game";
+import { reserveCount, stageFor } from "@/lib/swarm";
 import { loadReuseCode, loadSetup, saveHostGame, saveSetup, type HostSetup as Setup } from "./setupStorage";
 import { fetchSwarms, type SwarmList, type SwarmOption } from "./swarmOptions";
 
@@ -98,7 +99,8 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
 
   const swarm =
     swarmList?.swarms.find((option) => option.id === setup.swarmId) ?? swarmList?.swarms[0] ?? null;
-  const available = swarm ? maxDronesForArea(swarm.total, setup.area, setup.ceilingHeight) : 0;
+  // Only virtual drones draw (the real one is a dry run), and some wait as reserves.
+  const available = swarm ? maxDronesForArea(swarm.virtual, setup.area, setup.ceilingHeight) : 0;
   // Repeat and live follow fly at most 10 drones, however many fit.
   const droneCount = clampDroneCount(setup.mode, available, available);
   const errors = STEPS.map((_, i) => stepError(i, setup, swarm, available));
@@ -131,6 +133,8 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
       mode: setup.mode,
       swarmId: swarm.id,
       droneCount,
+      area: setup.area,
+      ceilingHeight: setup.area === "indoor" ? setup.ceilingHeight : null,
       rounds: setup.rounds,
       drawTimeSeconds: setup.drawTimeSeconds,
       chooseTimeSeconds: CHOOSE_TIME_SECONDS,
@@ -244,7 +248,7 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
             )}
           </Step>
 
-          <Step {...stepProps(3)} title="Where do you play?" hint="Indoors, the ceiling decides how many rows of drones fit.">
+          <Step {...stepProps(3)} title="Where do you play?" hint="More drones make a bigger board, so a more detailed drawing. Indoors, the ceiling limits the board.">
             <div className="flex flex-col gap-6">
               <div role="radiogroup" aria-label="Play area" className="grid grid-cols-2 gap-4">
                 {(["indoor", "outdoor"] as PlayArea[]).map((area) => (
@@ -291,7 +295,12 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
                 </div>
               )}
 
-              <DronesAvailable swarm={swarm} available={droneCount} checkFew={setup.mode === "skribbl"} />
+              <DronesAvailable
+                swarm={swarm}
+                available={droneCount}
+                boardSize={stageFor({ area: setup.area, ceilingHeight: setup.ceilingHeight, droneCount }).board.size}
+                checkFew={setup.mode === "skribbl"}
+              />
             </div>
           </Step>
 
@@ -584,10 +593,13 @@ function RoomPreview({ ceiling }: { ceiling: number }) {
 function DronesAvailable({
   swarm,
   available,
+  boardSize,
   checkFew,
 }: {
   swarm: SwarmOption | null;
   available: number;
+  /** The drawing board in meters: more drones give a bigger board, so more detail. */
+  boardSize: number;
   /** Only skribbl draws a whole picture; repeat flies about 10 drones on purpose. */
   checkFew: boolean;
 }) {
@@ -608,6 +620,7 @@ function DronesAvailable({
         <span className="font-display text-heading-3">drones ready to draw</span>
         <span className="text-body">
           of the {swarm.total} in {swarm.name}
+          {available > 0 && ` · ${reserveCount(available)} reserves · board ${boardSize.toFixed(1)} × ${boardSize.toFixed(1)} m`}
         </span>
       </span>
       {few && (

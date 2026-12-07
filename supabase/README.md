@@ -18,6 +18,7 @@ Voer in de SQL editor van het Supabase-project uit, in deze volgorde:
 
 1. [`migrations/0001_init.sql`](migrations/0001_init.sql): maakt de tabellen. Verwijdert eerst de oude tabellen (en hun data!), dus je kan het opnieuw uitvoeren.
 2. [`seed.sql`](seed.sql): zet een demo-swarm en de woordenlijst klaar (zie hieronder).
+3. [`migrations/0002_outdoor_swarm.sql`](migrations/0002_outdoor_swarm.sql): de Outdoor show swarm met 300 virtuele drones (alleen data, geen nieuwe tabellen). Opnieuw uitvoeren verandert niets.
 
 ## Tabellen
 
@@ -120,6 +121,11 @@ Drone 2,virtual,
 - `Drone 2` t/m `Drone 50`: virtueel
 
 Omdat de id vast is, kan je die in code, mocks en `bridge/.env` gebruiken zonder eerst een CSV te uploaden. Iedereen test zo met dezelfde 50 drones.
+
+**Outdoor show swarm** (`0002_outdoor_swarm.sql`), voor een gedetailleerde tekening buiten:
+
+- id: `00000000-0000-0000-0000-000000000002`, geen bridge
+- `Drone 1` t/m `Drone 300`: virtueel, met dezelfde vaste id's als `mockOutdoorDrones` in `web/src/lib/mocks.ts`
 
 **Woordenlijst**: 45 Engelse woorden (de app is Engelstalig), vooral eenvoudige vormen (circle, heart, star, ...) en dingen van een paar lijnen, want de drones vormen maar een beperkt aantal punten; dezelfde stijl als `mockWords` in `web/src/lib/mocks.ts`. Woorden die al bestaan worden overgeslagen, dus je kan de seed opnieuw uitvoeren zonder dubbels. De Nederlandse woorden en de te moeilijke woorden (giraffe, helicopter, ...) uit een eerdere versie worden eerst verwijderd.
 
