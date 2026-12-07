@@ -13,6 +13,8 @@ type SimToolbarProps = {
   /** Drones in the air: flying out, holding their point or flying back. */
   flyingCount: number;
   crashedCount: number;
+  /** On the floor in the room after land() or an emergency stop. */
+  landedCount: number;
   /** Show how to move the camera. */
   interactive: boolean;
   open: boolean;
@@ -33,6 +35,7 @@ export function SimToolbar({
   realCount,
   flyingCount,
   crashedCount,
+  landedCount,
   interactive,
   open,
   onOpenChange,
@@ -66,9 +69,14 @@ export function SimToolbar({
               <span className="font-mono text-ink tabular-nums">{flyingCount}</span> of {droneCount} drones flying
             </>
           ) : (
-            `${droneCount - crashedCount} drones on standby`
+            `${droneCount - crashedCount - landedCount} drones on standby`
           )}
         </li>
+        {landedCount > 0 && (
+          <li className="text-ink-muted">
+            Landed <span className="font-mono text-ink">{landedCount}</span>
+          </li>
+        )}
         <li className="flex items-center gap-2">
           <span className={cn(dot, "shrink-0 rounded-pill bg-accent")} />
           Virtual <span className="font-mono text-ink-muted">{virtualCount}</span>
@@ -89,7 +97,7 @@ export function SimToolbar({
           Drag to orbit · scroll or pinch to zoom
         </p>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
         {actions}
         <AdminButton
           variant={open ? "secondary" : "ghost"}

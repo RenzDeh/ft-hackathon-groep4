@@ -17,7 +17,7 @@
 | `/play/[code]` | PWA voor spelers (gsm) |
 | `/host/[code]` | Hostscherm (projector) met 3D-zwerm |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
-| `/admin/sim` | Tijdelijke preview van de 3D-sim met de mock-swarm: mock-tekening laten vliegen, crash simuleren, ronde beëindigen |
+| `/admin/sim` | Tijdelijke preview van de 3D-sim en de operator-tab met de demo-swarm (`seed.sql`, of de mock-swarm zonder database): mock-tekening laten vliegen, crash simuleren, ronde beëindigen, mock-bridge met telemetrie. Noodstop: spatiebalk of de knop in de operator-tab |
 
 ### API
 

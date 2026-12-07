@@ -55,7 +55,8 @@ function palette(hex: string) {
   return color;
 }
 
-export type SwarmCounts = { flying: number; crashed: number };
+/** landed: on the floor in the room after land() or an emergency stop, not on the standby pad. */
+export type SwarmCounts = { flying: number; crashed: number; landed: number };
 
 type DroneSwarmProps = {
   swarm: SwarmDrone[];
@@ -67,7 +68,7 @@ type DroneSwarmProps = {
   labelIds: string[];
   /** Filled every frame with one label point per id in `labelIds`. */
   labelAnchorsRef: RefObject<Vector3[]>;
-  /** Called when the number of flying or crashed drones changes, never every frame. */
+  /** Called when the number of flying, crashed or landed drones changes, never every frame. */
   onCounts?: (counts: SwarmCounts) => void;
 };
 
@@ -100,7 +101,7 @@ export function DroneSwarm({
     });
     return result;
   }, [swarm, labelIds]);
-  const counts = useRef<SwarmCounts>({ flying: -1, crashed: -1 });
+  const counts = useRef<SwarmCounts>({ flying: -1, crashed: -1, landed: -1 });
 
   useLayoutEffect(
     () => () => {
@@ -123,6 +124,7 @@ export function DroneSwarm({
     controller.update(performance.now());
     let flying = 0;
     let crashed = 0;
+    let landed = 0;
 
     swarm.forEach((drone, i) => {
       drone.tick(dt);
@@ -136,6 +138,7 @@ export function DroneSwarm({
         if (position[1] <= 0) tilt = CRASH_TILT;
       } else {
         if (drone.status === "flying") flying++;
+        else if (drone.status === "landed") landed++;
         // Reduced motion: no flying, the drone is shown where it goes.
         if (reducedMotion && drone.target) position = drone.target;
       }
@@ -159,8 +162,9 @@ export function DroneSwarm({
     ledMesh.instanceMatrix.needsUpdate = true;
     if (ledMesh.instanceColor) ledMesh.instanceColor.needsUpdate = true;
 
-    if (flying !== counts.current.flying || crashed !== counts.current.crashed) {
-      counts.current = { flying, crashed };
+    const now = counts.current;
+    if (flying !== now.flying || crashed !== now.crashed || landed !== now.landed) {
+      counts.current = { flying, crashed, landed };
       onCounts?.(counts.current);
     }
   });

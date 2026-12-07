@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
 import { cn } from "@/components/ui/cn";
 
 /*
@@ -9,7 +9,7 @@ import { cn } from "@/components/ui/cn";
 type AdminButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 type AdminButtonSize = "md" | "lg";
 
-type AdminButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type AdminButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: AdminButtonVariant;
   size?: AdminButtonSize;
   block?: boolean;
