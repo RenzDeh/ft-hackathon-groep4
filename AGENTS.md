@@ -22,8 +22,8 @@ Pictionary with a drone swarm, built in a 5 hour hackathon. The idea, game flow,
 
 | Who      | Role                            | Folders                                                        |
 | -------- | ------------------------------- | -------------------------------------------------------------- |
-| Rune     | Player app (phone)              | `web/src/app/play/`, `web/src/components/canvas/`              |
-| Lars     | Host screen and admin           | `web/src/app/host/`, `web/src/app/admin/`, `web/src/components/sim/` |
+| Rune     | Player app (phone), host screen (lobby, rounds, scoreboard) and everything PWA (manifest, icons, service worker) | `web/src/app/play/`, `web/src/app/host/`, `web/src/components/canvas/`, `web/src/app/manifest.ts`, PWA files in `web/public/` |
+| Lars     | Admin, 3D sim and operator tab  | `web/src/app/admin/`, `web/src/components/sim/`, `web/src/components/admin/` |
 | Abdullah | Game and realtime               | `web/src/lib/realtime.ts`, `web/src/lib/game.ts`, `web/src/app/api/` |
 | Renz     | Swarm and drone                 | `web/src/lib/swarm.ts`, `web/src/lib/resample.ts`, `bridge/`   |
 
