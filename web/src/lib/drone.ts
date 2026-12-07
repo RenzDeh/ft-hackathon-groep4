@@ -201,7 +201,9 @@ export class RealDrone implements SwarmDrone {
   tick() {}
 
   applyTelemetry(msg: DroneTelemetryMessage) {
-    this.position = msg.position;
+    // Dry run: the drone stays on the ground and the bridge does not know its spot in the sim
+    // (it sends [0, 0, 0]), so the drone keeps its standby spot unless it really flies.
+    if (msg.status === "flying") this.position = msg.position;
     this.status = msg.status;
     // The bridge may send volts (Crazyflie: 3.0 V empty, 4.2 V full) instead of 0..1.
     this.battery = msg.battery > 1 ? Math.min(1, Math.max(0, (msg.battery - 3.0) / 1.2)) : msg.battery;

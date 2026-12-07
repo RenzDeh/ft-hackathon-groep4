@@ -19,6 +19,8 @@ MODE = os.getenv("MODE", "mock")  # mock = fake drone, real = Crazyflie via DRON
 SWARM_ID = os.getenv("SWARM_ID", "00000000-0000-0000-0000-000000000001")
 DRONE_URI = os.getenv("DRONE_URI")  # overrides the uri from the database for the (first) real drone
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+TELEMETRY_SECONDS = 0.3  # live, only over Realtime: never in the database
+LOW_BATTERY_V = 3.3  # about 20% for a Crazyflie, same as LOW_BATTERY in web/src/lib/drone.ts
 
 
 def make_drones(rows: list[dict]) -> dict[str, Drone]:
@@ -57,6 +59,36 @@ def handle_message(drones: dict[str, Drone], msg: dict) -> tuple[Drone, str] | N
     return (drone, line) if line else None
 
 
+def telemetry_message(drone: Drone) -> dict:
+    # The bridge does not know where the drone stands in the sim; the web app keeps its own position.
+    msg = {"type": "drone_telemetry", "swarmId": SWARM_ID, "droneId": drone.drone_id, "position": [0, 0, 0]}
+    msg.update({k: v for k, v in drone.telemetry().items() if v is not None})
+    return msg
+
+
+class EventTracker:
+    """Turns telemetry into drone_logs rows, only when something changes (connected, disconnected, low battery)."""
+
+    def __init__(self):
+        self.connected: dict[str, bool] = {}
+        self.low: set[str] = set()
+
+    def events(self, drone: Drone, msg: dict) -> list[tuple[str, str, str]]:
+        found = []
+        connected = msg["status"] != "disconnected"
+        if self.connected.get(drone.drone_id) != connected:
+            self.connected[drone.drone_id] = connected
+            if connected:
+                found.append(("info", "connected", f"{drone.name} connected"))
+            else:
+                found.append(("warn", "disconnected", f"{drone.name} disconnected"))
+        battery = msg.get("battery", 0)
+        if connected and 0 < battery < LOW_BATTERY_V and drone.drone_id not in self.low:
+            self.low.add(drone.drone_id)
+            found.append(("warn", "low_battery", f"{drone.name} battery low ({battery:.2f} V)"))
+        return found
+
+
 async def main():
     url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_KEY", "")
     if not url.startswith("https://") or "<" in url or not key or "<" in key:
@@ -74,12 +106,22 @@ async def main():
     if not drones:
         print(f"No real drones in swarm {SWARM_ID}: only listening.")
     for drone in drones.values():
-        drone.connect()
+        try:
+            drone.connect()
+        except Exception as error:  # noqa: BLE001 - the bridge keeps running, telemetry says disconnected
+            print(f"{drone.name} not connected: {str(error).strip().splitlines()[0]}", flush=True)
+
+    async def log(drone: Drone, level: str, type_: str, message: str, data: dict | None = None):
+        row = {"swarm_id": SWARM_ID, "drone_id": drone.drone_id, "level": level, "type": type_, "message": message}
+        if data:
+            row["data"] = data
+        try:
+            await client.table("drone_logs").insert(row).execute()
+        except Exception as error:  # noqa: BLE001 - a failed log must not stop the bridge
+            print(f"drone_logs insert failed: {error}", flush=True)
 
     async def log_command(drone: Drone, line: str):
-        await client.table("drone_logs").insert(
-            {"swarm_id": SWARM_ID, "drone_id": drone.drone_id, "level": "info", "type": "command", "message": line}
-        ).execute()
+        await log(drone, "info", "command", line)
 
     loop = asyncio.get_running_loop()
 
@@ -93,8 +135,16 @@ async def main():
     await channel.subscribe()
     print(f"Bridge online ({MODE}) on swarm:{SWARM_ID}, {len(drones)} real drone(s). Ctrl+C to stop.", flush=True)
 
+    tracker = EventTracker()
     try:
-        await asyncio.Event().wait()
+        while True:
+            for drone in drones.values():
+                msg = telemetry_message(drone)
+                await channel.send_broadcast("msg", msg)
+                for level, type_, message in tracker.events(drone, msg):
+                    print(message, flush=True)
+                    await log(drone, level, type_, message, {"battery": msg.get("battery")})
+            await asyncio.sleep(TELEMETRY_SECONDS)
     finally:
         for drone in drones.values():
             drone.close()

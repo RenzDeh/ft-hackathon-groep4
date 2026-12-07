@@ -77,6 +77,8 @@ python main.py
 
 De bridge luistert op `swarm:{SWARM_ID}` en voert `drone_command`-berichten voor de echte drone(s) van die swarm uit als **dry run**: `[DRY RUN] Drone 1 goTo(1.20, 1.50, 1.00)` in de terminal en een rij in `drone_logs` (`type: command`). De drone vliegt nooit. Virtuele drones leven in de browser.
 
+Elke 0,3 s stuurt de bridge `drone_telemetry` op hetzelfde kanaal: status, batterij **in volt** (3,0 V leeg, 4,2 V vol) en signaal. Telemetrie gaat nooit in de database; enkel `connected`, `disconnected` en `low_battery` (onder 3,3 V) komen in `drone_logs`, en alleen als ze veranderen.
+
 - `MODE=mock` (standaard): nep-drone, geen hardware nodig
 - `MODE=real`: verbindt echt met de Crazyflie via `DRONE_URI` (of het adres uit de tabel `drones`)
 
