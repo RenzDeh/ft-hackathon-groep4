@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { IconCollapse, IconExpand } from "@/components/admin/AdminIcons";
 import { AdminPage } from "@/components/admin/AdminPage";
+import { GameWatcher, type LiveGameTarget } from "@/components/admin/useLiveGame";
+import { SUPABASE_CONFIGURED } from "@/components/admin/useDroneLogs";
+import { useSwarms } from "@/components/admin/useSwarms";
+import { DEMO_SWARM_ID } from "@/lib/types";
 import { cn } from "@/components/ui/cn";
 import { SimDemo } from "./SimDemo";
 
@@ -15,6 +19,11 @@ import { SimDemo } from "./SimDemo";
  */
 export function SimStage() {
   const [full, setFull] = useState(false);
+  const games = useRunningGames();
+  const [picked, setPicked] = useState<string | null>(null);
+  // The running game shows on its own: the one picked (several games at once), else the first one found.
+  const live = games.list.find((g) => g.code === picked) ?? games.list[0] ?? null;
+  const held = live?.swarmId ?? DEMO_SWARM_ID;
   const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -51,13 +60,39 @@ export function SimStage() {
         aria-label={full ? "Simulator, full view" : undefined}
         className={cn(
           "flex min-h-0 flex-col overflow-hidden bg-surface-raised",
-          full
-            ? "fixed inset-0 z-50"
-            : "flex-1 rounded-lg border border-line shadow-raised",
+          full ? "fixed inset-0 z-50" : "flex-1 rounded-lg border border-line shadow-raised",
         )}
       >
-        <SimDemo toolbarExtra={toggle} />
+        {/* The sim holds the channel of the swarm it shows; the others are only watched for a running game. */}
+        {games.watch
+          .filter((id) => id !== held)
+          .map((id) => (
+            <GameWatcher key={id} swarmId={id} onGames={games.report} />
+          ))}
+        <SimDemo toolbarExtra={toggle} live={live} games={games.list} onPick={setPicked} onGames={games.report} />
       </div>
     </AdminPage>
   );
+}
+
+/**
+ * The games running right now, per swarm: each host screen announces its game in the Presence of its swarm's
+ * channel (HostLobby). `watch`: the swarms to listen to.
+ */
+function useRunningGames() {
+  const swarms = useSwarms();
+  const [hosts, setHosts] = useState<Record<string, string[]>>({});
+  const report = useCallback((swarmId: string, codes: string[]) => {
+    setHosts((current) =>
+      (current[swarmId] ?? []).join(",") === codes.join(",") ? current : { ...current, [swarmId]: codes },
+    );
+  }, []);
+  const watch =
+    SUPABASE_CONFIGURED && swarms.status === "ready"
+      ? [...new Set([DEMO_SWARM_ID, ...swarms.swarms.map((s) => s.id)])]
+      : [];
+  const list: LiveGameTarget[] = Object.entries(hosts).flatMap(([swarmId, codes]) =>
+    codes.map((code) => ({ code, swarmId })),
+  );
+  return { list, watch, report };
 }

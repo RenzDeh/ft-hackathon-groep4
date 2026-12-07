@@ -19,7 +19,7 @@
 | `/host/[code]` | Hostscherm (projector): lobby, rondes en eindscherm (Play again / Change game mode) |
 | `/host/[code]/room` | 3D-zwerm op een tweede scherm, als stand-in voor de echte drones |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
-| `/admin/sim` | Tijdelijke preview van de 3D-sim en de operator-tab met de demo-swarm (`seed.sql`, of de mock-swarm zonder database): mock-tekening laten vliegen, crash simuleren, ronde beëindigen, mock-bridge met telemetrie. Noodstop: spatiebalk of de knop in de operator-tab |
+| `/admin/sim` | 3D-sim en operator-tab. Loopt er een game, dan toont de sim die vanzelf (geen code ingeven): het hostscherm meldt zich via Presence op `swarm:{swarmId}`, de drones van die swarm vliegen de tekening en keren na de ronde terug naar standby; de noodstop hier stopt ook de game. Meerdere games tegelijk: kies er een in de balk boven de sim. Geen game: de demo-swarm met Demo round (mock-tekening, crash, mock-bridge). Noodstop: spatiebalk of de knop in de toolbar |
 
 ### API
 
