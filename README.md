@@ -19,6 +19,34 @@
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
 | `/admin/sim` | Tijdelijke preview van de 3D-sim met de mock-swarm: mock-tekening laten vliegen, crash simuleren, ronde beëindigen |
 
+### API
+
+| Route | Wat |
+|---|---|
+| `GET /api/swarms` | Alle swarms met hun drones: `{ ok, swarms: [{ id, name, bridge_id, created_at, drones: [{ id, name, type, uri }] }] }` |
+| `POST /api/swarms` | Nieuwe swarm uit een CSV. **Alleen als admin** (anders `401`). Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+| `GET /api/admin/session` | Ben je ingelogd als admin? `{ ok, admin }` |
+| `POST /api/admin/session` | Inloggen met `{ pin }`: zet een httpOnly-cookie (12 uur geldig). Foute pincode: `401` |
+| `DELETE /api/admin/session` | Uitloggen |
+
+De pincode staat in `ADMIN_PIN` in `web/.env.local` (en op Vercel bij de environment variables), minstens 4 tekens. Zonder `ADMIN_PIN` kan niemand inloggen.
+
+## CSV-formaat (swarm)
+
+Eén regel = één drone. De eerste regel is altijd de kopregel:
+
+```
+naam,type,adres
+Drone 1,real,radio://0/80/2M/E7E7E7E7E1
+Drone 2,virtual,
+```
+
+- `type` is `real` of `virtual`. Een `real`-drone moet een adres hebben, een `virtual`-drone mag er geen hebben
+- `adres` ziet eruit als `radio://0/80/2M/E7E7E7E7E1`
+- Namen zijn uniek binnen de swarm, adressen uniek over alle swarms
+- Komma of puntkomma als scheidingsteken (Excel), maximaal 200 drones
+- Heeft de swarm echte drones, dan krijgt hij `bridgeId` (standaard `bridge-1`, = `BRIDGE_ID` in `bridge/.env`)
+
 ## Design system
 
 Kleuren, typografie, spacing en componenten staan in [design-system/](design-system/README.md). Lees de README daar voor je UI bouwt.
@@ -31,7 +59,7 @@ Zie [supabase/README.md](supabase/README.md): opzetten, tabellen (swarms, drones
 
 ```bash
 cd web
-cp .env.example .env.local   # Supabase URL + anon key invullen
+cp .env.example .env.local   # Supabase URL, anon key en ADMIN_PIN invullen
 npm install
 npm run dev
 ```
