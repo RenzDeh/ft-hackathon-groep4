@@ -23,7 +23,7 @@ export type SwarmConsoleProps = {
    * fly the finished drawing and go back to standby at the end of the round.
    */
   strokes?: Stroke[];
-  /** Repeat mode: the drones fly `strokes` as a loop with a fading trail (`game.settings.mode === "repeat"`). */
+  /** Repeat mode: the drones fly `strokes` as a loop (`game.settings.mode === "repeat"`). */
   loop?: boolean;
   /** Where the drones fly and how big the board is: the same stage the link's swarm was made with. */
   stage?: Stage;
