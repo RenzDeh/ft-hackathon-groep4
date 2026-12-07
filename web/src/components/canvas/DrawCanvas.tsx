@@ -42,12 +42,17 @@ export function DrawCanvas({
   className,
   label = "Drawing canvas",
   initialStrokes,
+  singleStroke = false,
+  onReplace,
   ref,
 }: {
   color: string;
   onStroke: (chunk: StrokeChunk) => void;
   /** Strokes already drawn this turn (the drawer's phone was reloaded); only read when the canvas mounts. */
   initialStrokes?: Stroke[];
+  /** One continuous path: a new stroke replaces the old one (reported through `onReplace`). */
+  singleStroke?: boolean;
+  onReplace?: (strokeIds: string[]) => void;
   maxInk?: number;
   onInkChange?: (used: number) => void;
   disabled?: boolean;
@@ -64,13 +69,15 @@ export function DrawCanvas({
   const onStrokeRef = useRef(onStroke);
   const onInkRef = useRef(onInkChange);
   const maxInkRef = useRef(maxInk);
+  const onReplaceRef = useRef(onReplace);
 
   useEffect(() => {
     colorRef.current = color;
     onStrokeRef.current = onStroke;
     onInkRef.current = onInkChange;
     maxInkRef.current = maxInk;
-  }, [color, onStroke, onInkChange, maxInk]);
+    onReplaceRef.current = onReplace;
+  }, [color, onStroke, onInkChange, maxInk, onReplace]);
 
   const redraw = useCallback((ctx: CanvasRenderingContext2D, size: { width: number; height: number }) => {
     paintStrokes(ctx, size, strokesRef.current);
@@ -151,6 +158,12 @@ export function DrawCanvas({
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (disabled || activeRef.current || !event.isPrimary) return;
+    if (singleStroke && strokesRef.current.length > 0) {
+      const removed = strokesRef.current.map((stroke) => stroke.id);
+      strokesRef.current = [];
+      repaint();
+      onReplaceRef.current?.(removed);
+    }
     if (usedRef.current >= maxInkRef.current) return;
     event.preventDefault();
     const canvas = event.currentTarget;

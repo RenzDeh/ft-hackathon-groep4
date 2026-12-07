@@ -32,7 +32,7 @@ import {
 } from "@/lib/game";
 import { writeDroneLog } from "@/lib/drone";
 import { useChannel } from "@/lib/realtime";
-import { channels, parseSwarmMessage, type GameMessage, type GameState, type Player, type SwarmMessage } from "@/lib/types";
+import { channels, parseSwarmMessage, type GameMessage, type GameMode, type GameState, type Player, type SwarmMessage } from "@/lib/types";
 import { applyRoundMessage, type PhoneRound } from "../../play/[code]/round";
 import { setupPath, useHostGame, type HostGame } from "../setupStorage";
 import { HostGameOver } from "./HostGameOver";
@@ -42,6 +42,7 @@ import { roomPath, useRoomLink } from "./roomLink";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const TICK_MS = 500;
+const MODE_NAMES: Record<GameMode, string> = { skribbl: "Skribbl", repeat: "Repeat", live_follow: "Live follow" };
 /** The longest the next turn waits for the drones to fly back to standby. */
 const RETURN_TIMEOUT_MS = 30_000;
 /** How long a drawer may be gone (a reload takes a few seconds) before their turn ends. */
@@ -64,6 +65,7 @@ function catchUpMessages(game: GameState, view: PhoneRound | null, playerId: str
       drawerId,
       chooseEndsAt: game.chooseEndsAt ?? Date.now(),
       droneCount: game.settings.droneCount,
+      mode: game.settings.mode,
       ...(drawer && game.phase === "choosing_word" ? { wordOptions: game.wordOptions } : {}),
     },
   ];
@@ -337,6 +339,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
         chooseEndsAt: game.chooseEndsAt,
         wordOptions: game.wordOptions,
         droneCount: game.settings.droneCount,
+        mode: game.settings.mode,
       });
     }
     if (game.phase === "drawing" && game.word) {
@@ -348,6 +351,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     game.round,
     game.settings.rounds,
     game.settings.droneCount,
+    game.settings.mode,
     game.drawerId,
     game.chooseEndsAt,
     game.wordOptions,
@@ -541,7 +545,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
               <Avatar name={hostGame.hostName} className="size-8 text-[13px]" />
               Hosted by <b>{hostGame.hostName}</b>
             </span>
-            <SettingChip>Skribbl</SettingChip>
+            <SettingChip>{MODE_NAMES[hostGame.settings.mode]}</SettingChip>
             <SettingChip>{hostGame.settings.droneCount} drones</SettingChip>
             <SettingChip>
               {hostGame.settings.rounds} rounds × {hostGame.settings.drawTimeSeconds}s
