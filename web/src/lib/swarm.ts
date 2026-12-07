@@ -62,3 +62,36 @@ export function standbyPositions(count: number): Vec3[] {
     return [startX + col * gap, 0, backZ - row * gap];
   });
 }
+
+// Too close = inside an ellipse: wider sideways (minDistH) than vertically (minDistV),
+// because a drone pushes air down onto anything below it (downwash).
+export function tooClose(a: Vec3, b: Vec3): boolean {
+  const dh = Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const dy = a[1] - b[1];
+  return (dh / ROOM.minDistH) ** 2 + (dy / ROOM.minDistV) ** 2 < 1;
+}
+
+export function findConflicts(points: Vec3[]): [number, number][] {
+  const conflicts: [number, number][] = [];
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (tooClose(points[i], points[j])) conflicts.push([i, j]);
+    }
+  }
+  return conflicts;
+}
+
+// Keeps a point only if it is far enough from every point kept before it.
+// Returns indices, so the caller can keep the color that belongs to each point.
+export function conflictFreeIndices(points: Vec3[]): number[] {
+  const kept: number[] = [];
+  points.forEach((point, i) => {
+    if (kept.every((k) => !tooClose(points[k], point))) kept.push(i);
+  });
+  return kept;
+}
+
+// Removed points get no drone: those drones stay in standby.
+export function removeConflicts(points: Vec3[]): Vec3[] {
+  return conflictFreeIndices(points).map((i) => points[i]);
+}
