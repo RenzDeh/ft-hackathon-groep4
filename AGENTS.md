@@ -14,9 +14,8 @@ Pictionary with a drone swarm, built in a 5 hour hackathon. The idea, game flow,
 - Always fix a merge conflict without losing features from both incoming and current changes
 - If a teammate takes a different approach, build upon that; the final result is what matters most
 - Always keep the file structure compatible with Vercel's hosting (root directory `web`)
-- Never write comments in code files, except in `web/src/app/globals.css`, where short comments explain and group the design tokens
 - No CI or CD in this repository: never add GitHub Actions workflows (`.github/workflows/`) or any other CI configuration; checks only run locally
-- Commit messages are in Dutch with a prefix (`feat:`, `fix:`, `setup:`)
+- Commit messages are in English with a prefix (`feat:`, `fix:`, `setup:`)
 
 ## Task division
 
@@ -44,7 +43,7 @@ Pictionary with a drone swarm, built in a 5 hour hackathon. The idea, game flow,
 - Server Components by default; `"use client"` only where state, effects, Realtime, canvas or Three.js need it
 - Always work with Tailwind CSS 4; design tokens live in `web/src/app/globals.css`
 - Always check if a component already exists before making something new, and use that
-- All UI texts are in Dutch
+- The application is in English: all UI texts are in English
 - `/play/[code]` is mobile first (touch, safe areas, no page scroll while drawing); `/host/[code]` is made for a projector (large text, readable from the back of the room)
 - Status is always shown with text, never with color alone
 - 3D uses React Three Fiber and drei; keep 50 drones smooth (instancing, no React state updates per frame)
