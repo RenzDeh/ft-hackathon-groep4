@@ -131,3 +131,15 @@ export const IconCollapse = (p: IconProps) => (
     <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
   </Icon>
 );
+
+export const IconWords = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 18 8 6l4 12M5.3 14h5.4M14.5 10.5c.6-.6 1.4-1 2.5-1 1.7 0 2.5 1 2.5 2.5V18M19.5 14.5h-2.3c-1.6 0-2.7.7-2.7 1.9 0 1 .8 1.6 1.9 1.6 1.6 0 3.1-1.1 3.1-3" />
+  </Icon>
+);
+
+export const IconTrash = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4.5 7h15M10 4h4M6.5 7l.8 11.6A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v5M14 11v5" />
+  </Icon>
+);
