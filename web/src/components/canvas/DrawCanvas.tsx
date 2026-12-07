@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from "react";
 import { cn } from "@/components/ui/cn";
+import { randomId } from "@/lib/game";
 import { totalLength } from "@/lib/resample";
 import type { Point, Stroke } from "@/lib/types";
 import { canvasFrameClasses, drawStroke, paintStrokes, useCanvasSize } from "./draw";
@@ -170,7 +171,7 @@ export function DrawCanvas({
     canvas.setPointerCapture(event.pointerId);
     const rect = canvas.getBoundingClientRect();
     const first = toPoint(event, rect);
-    const stroke: Stroke = { id: crypto.randomUUID(), color: colorRef.current, points: [first] };
+    const stroke: Stroke = { id: randomId(), color: colorRef.current, points: [first] };
     strokesRef.current.push(stroke);
     activeRef.current = { pointerId: event.pointerId, stroke, pending: [first], lastX: event.clientX, lastY: event.clientY };
     const ctx = canvas.getContext("2d");
