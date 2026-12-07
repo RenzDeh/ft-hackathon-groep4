@@ -334,8 +334,34 @@ export function guessPoints(state: GameState, now: number): number {
 
 export const DRAWER_POINTS_PER_GUESS = 50;
 
-function normalizeGuess(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, " ").trim();
+export function normalizeGuess(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+export type GuessVerdict = "correct" | "close" | "wrong";
+
+export function checkGuess(text: string, word: string): GuessVerdict {
+  const guess = normalizeGuess(text);
+  const target = normalizeGuess(word);
+  if (!guess) return "wrong";
+  if (guess === target) return "correct";
+  return target.length >= 3 && editDistance(guess, target) === 1 ? "close" : "wrong";
 }
 
 function handleGuess(state: GameState, playerId: string, text: string, now: number): Step {
@@ -343,7 +369,11 @@ function handleGuess(state: GameState, playerId: string, text: string, now: numb
   if (playerId === state.drawerId || state.correctGuessers.includes(playerId)) return done(state);
   if (!state.players.some((p) => p.id === playerId)) return done(state);
 
-  if (normalizeGuess(text) !== normalizeGuess(state.word)) {
+  const verdict = checkGuess(text, state.word);
+  if (verdict === "close") {
+    return done(state, [{ to: { playerId }, message: { type: "guess", playerId, text, verdict: "close" } }]);
+  }
+  if (verdict === "wrong") {
     return done(state, [{ to: "all", message: { type: "guess", playerId, text, verdict: "wrong" } }]);
   }
 
