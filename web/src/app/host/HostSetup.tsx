@@ -3,24 +3,34 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
+import { Panel } from "@/components/ui/Panel";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { gameSettingsSchema, type GameMode } from "@/lib/types";
-import { CEILING_MAX, CEILING_MIN, MIN_DRONES_TO_DRAW, maxDronesForArea, type PlayArea } from "./droneCapacity";
+import {
+  CEILING_MAX,
+  CEILING_MIN,
+  MIN_DRONES_TO_DRAW,
+  droneCols,
+  droneRows,
+  maxDronesForArea,
+  type PlayArea,
+} from "./droneCapacity";
 import { generateGameCode } from "./gameCode";
 import { loadSetup, saveHostGame, saveSetup, type HostSetup as Setup } from "./setupStorage";
 import { fetchSwarms, type SwarmList, type SwarmOption } from "./swarmOptions";
 
 const STEPS = ["Your name", "Game mode", "Swarm", "Play area", "Rounds"] as const;
+const STEP_COLORS = ["bg-yellow", "bg-pink", "bg-cyan", "bg-lime", "bg-orange"];
 const LAST_STEP = STEPS.length - 1;
 const DRAW_TIMES = [40, 60, 80, 100, 120, 150, 180];
 const CHOOSE_TIME_SECONDS = 15;
 
-const MODES: { id: GameMode; name: string; description: string; available: boolean }[] = [
-  { id: "skribbl", name: "Skribbl", description: "One player draws, the drones form the drawing, the others guess.", available: true },
-  { id: "repeat", name: "Repeat", description: "About 10 drones fly the drawn path over and over.", available: false },
-  { id: "live_follow", name: "Live follow", description: "The drones follow your finger live.", available: false },
+const MODES: { id: GameMode; name: string; description: string; color: string; available: boolean }[] = [
+  { id: "skribbl", name: "Skribbl", description: "One player draws, the drones form the drawing, everyone else guesses.", color: "bg-yellow", available: true },
+  { id: "repeat", name: "Repeat", description: "About 10 drones fly your path over and over.", color: "bg-pink", available: false },
+  { id: "live_follow", name: "Live follow", description: "The drones follow your finger, live.", color: "bg-cyan", available: false },
 ];
 
 function noopSubscribe() {
@@ -31,27 +41,27 @@ export function HostSetup() {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   if (!isClient) {
     return (
-      <p role="status" className="text-body text-ink-muted">
-        Loading setup…
+      <p role="status" className="text-body-lg text-on-sky-muted">
+        Warming up the drones…
       </p>
     );
   }
   return <SetupForm initial={loadSetup()} />;
 }
 
-function stepErrors(step: number, setup: Setup, swarm: SwarmOption | null, available: number): string | null {
+function stepError(step: number, setup: Setup, swarm: SwarmOption | null, available: number): string | null {
   switch (step) {
     case 0:
-      return setup.hostName.trim().length === 0 ? "Enter your name." : null;
+      return setup.hostName.trim().length === 0 ? "Enter your name first." : null;
     case 1:
       return MODES.find((mode) => mode.id === setup.mode)?.available ? null : "Pick a game mode.";
     case 2:
       return swarm ? null : "Pick a swarm.";
     case 3:
       if (setup.area === "indoor" && !(setup.ceilingHeight >= CEILING_MIN && setup.ceilingHeight <= CEILING_MAX)) {
-        return `Enter a ceiling height between ${CEILING_MIN} and ${CEILING_MAX} m.`;
+        return `The ceiling must be between ${CEILING_MIN} and ${CEILING_MAX} m.`;
       }
-      return available < 1 ? "No drones can fly in this space." : null;
+      return available < 1 ? "No drones fit in this space." : null;
     default:
       return null;
   }
@@ -84,7 +94,7 @@ function SetupForm({ initial }: { initial: Setup }) {
   const swarm =
     swarmList?.swarms.find((option) => option.id === setup.swarmId) ?? swarmList?.swarms[0] ?? null;
   const available = swarm ? maxDronesForArea(swarm.total, setup.area, setup.ceilingHeight) : 0;
-  const errors = STEPS.map((_, i) => stepErrors(i, setup, swarm, available));
+  const errors = STEPS.map((_, i) => stepError(i, setup, swarm, available));
   const firstInvalid = errors.findIndex((error) => error !== null);
 
   function update<K extends keyof Setup>(key: K, value: Setup[K]) {
@@ -139,131 +149,137 @@ function SetupForm({ initial }: { initial: Setup }) {
     else next();
   }
 
-  const sectionProps = (i: number) => ({
+  const stepProps = (i: number) => ({
     index: i,
     current: step,
     error: showErrors ? errors[i] : null,
   });
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-6 pb-36 lg:pb-0">
-      <div className="flex flex-col gap-3 lg:hidden">
-        <span className="text-caption uppercase text-ink-muted">
-          Step {step + 1} of {STEPS.length} · {STEPS[step]}
-        </span>
-        <div className="h-2 overflow-hidden rounded-pill bg-surface-sunken" aria-hidden>
-          <div
-            className="h-full rounded-pill bg-accent transition-[width] duration-240 ease-out motion-reduce:transition-none"
-            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
-          />
-        </div>
-      </div>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-6 pb-32 lg:pb-0">
+      <StepDots step={step} onJump={(i) => (i < step ? goTo(i) : undefined)} />
 
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-10">
         <div className="flex flex-col gap-6">
-          <Step {...sectionProps(0)} title="Your name" hint="Shown in the lobby as the host of the game.">
+          <Step {...stepProps(0)} title="What's your name?" hint="Players see you as the host in the lobby.">
             <input
               id="host-name"
               value={setup.hostName}
               onChange={(event) => update("hostName", event.target.value.slice(0, 20))}
-              placeholder="e.g. Rune"
+              placeholder="Type your name"
               autoComplete="nickname"
               enterKeyHint="next"
               maxLength={20}
               aria-label="Your name"
-              className="h-tap-lg w-full rounded-sm border border-line-strong bg-surface-sunken px-4 text-heading-3 font-semibold text-ink placeholder:font-normal placeholder:text-ink-muted"
+              className="h-tap-lg w-full rounded-md border-3 border-ink bg-paper-sunken px-5 font-display text-heading-3 text-ink placeholder:text-ink-muted/70 focus:bg-paper"
             />
           </Step>
 
-          <Step {...sectionProps(1)} title="Game mode" hint="More modes are coming after the first one works.">
-            <div role="radiogroup" aria-label="Game mode" className="grid gap-3 sm:grid-cols-3">
-              {MODES.map((mode) => (
-                <OptionCard
+          <Step {...stepProps(1)} title="Pick a game mode" hint="Skribbl is ready to play. The others are on their way.">
+            <div role="radiogroup" aria-label="Game mode" className="grid gap-4 sm:grid-cols-3">
+              {MODES.map((mode, i) => (
+                <Tile
                   key={mode.id}
                   name="mode"
+                  color={mode.color}
                   checked={setup.mode === mode.id}
                   disabled={!mode.available}
                   onSelect={() => update("mode", mode.id)}
-                  title={mode.name}
-                  badge={mode.available ? null : <StatusBadge>Coming soon</StatusBadge>}
+                  tilt={i % 2 === 0 ? "-rotate-1" : "rotate-1"}
                 >
-                  {mode.description}
-                </OptionCard>
+                  <span className="font-display text-heading-3">{mode.name}</span>
+                  <span className="text-body">{mode.description}</span>
+                  {!mode.available && (
+                    <span className="absolute -top-3 -right-2 rotate-6 rounded-sm border-2 border-ink bg-paper px-2 py-0.5 text-caption uppercase text-ink shadow-chunky-sm">
+                      Coming soon
+                    </span>
+                  )}
+                </Tile>
               ))}
             </div>
           </Step>
 
-          <Step {...sectionProps(2)} title="Swarm" hint="The drones that will draw. Swarms are managed in the admin.">
+          <Step {...stepProps(2)} title="Choose your swarm" hint="These are the drones that will draw. Swarms are managed in the admin.">
             {swarmList === null ? (
               <p role="status" className="text-body text-ink-muted">
-                Loading swarms…
+                Looking for swarms…
               </p>
             ) : (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-4">
                 {swarmList.source === "mock" && (
                   <p className="flex flex-wrap items-center gap-2 text-body text-ink-muted">
                     <StatusBadge tone="warning">Demo data</StatusBadge>
-                    Could not reach the database, showing the demo swarm.
+                    No database connection, so you see the demo swarm.
                   </p>
                 )}
-                <div role="radiogroup" aria-label="Swarm" className="grid gap-3 sm:grid-cols-2">
+                <div role="radiogroup" aria-label="Swarm" className="grid gap-4 sm:grid-cols-2">
                   {swarmList.swarms.map((option) => (
-                    <OptionCard
+                    <Tile
                       key={option.id}
                       name="swarm"
+                      color="bg-paper"
                       checked={swarm?.id === option.id}
                       onSelect={() => update("swarmId", option.id)}
-                      title={option.name}
-                      badge={option.real > 0 ? <StatusBadge tone="live">{option.real} real</StatusBadge> : null}
                     >
-                      <span className="font-mono">{option.total}</span> drones · {option.real} real,{" "}
-                      {option.virtual} virtual
-                    </OptionCard>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-display text-heading-3">{option.name}</span>
+                        {option.real > 0 && <StatusBadge tone="live">{option.real} real</StatusBadge>}
+                      </span>
+                      <SwarmDots real={option.real} total={option.total} />
+                      <span className="text-body text-ink-muted">
+                        {option.total} drones · {option.real} real, {option.virtual} virtual
+                      </span>
+                    </Tile>
                   ))}
                 </div>
               </div>
             )}
           </Step>
 
-          <Step {...sectionProps(3)} title="Play area" hint="Indoors the ceiling decides how many drones fit above each other.">
-            <div className="flex flex-col gap-5">
-              <div role="radiogroup" aria-label="Where do you play?" className="grid grid-cols-2 gap-3">
+          <Step {...stepProps(3)} title="Where do you play?" hint="Indoors, the ceiling decides how many rows of drones fit.">
+            <div className="flex flex-col gap-6">
+              <div role="radiogroup" aria-label="Play area" className="grid grid-cols-2 gap-4">
                 {(["indoor", "outdoor"] as PlayArea[]).map((area) => (
-                  <OptionCard
+                  <Tile
                     key={area}
                     name="area"
+                    color={area === "indoor" ? "bg-lime" : "bg-cyan"}
                     checked={setup.area === area}
                     onSelect={() => update("area", area)}
-                    title={area === "indoor" ? "Indoor" : "Outdoor"}
                   >
-                    {area === "indoor" ? "Classroom, hall, gym" : "No ceiling, all drones fly"}
-                  </OptionCard>
+                    <AreaIcon area={area} />
+                    <span className="font-display text-heading-3">{area === "indoor" ? "Indoor" : "Outdoor"}</span>
+                    <span className="text-body">{area === "indoor" ? "Classroom, hall, gym" : "Open sky, every drone flies"}</span>
+                  </Tile>
                 ))}
               </div>
 
               {setup.area === "indoor" && (
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <label htmlFor="ceiling" className="text-label">
-                      Ceiling height
-                    </label>
-                    <span className="font-mono text-heading-3 tabular-nums">{setup.ceilingHeight.toFixed(1)} m</span>
+                <div className="grid animate-pop-in items-center gap-5 sm:grid-cols-[minmax(0,1fr)_200px]">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <label htmlFor="ceiling" className="text-label">
+                        Ceiling height
+                      </label>
+                      <span className="font-display text-heading-2 tabular-nums">{setup.ceilingHeight.toFixed(1)} m</span>
+                    </div>
+                    <input
+                      id="ceiling"
+                      type="range"
+                      min={CEILING_MIN}
+                      max={CEILING_MAX}
+                      step={0.1}
+                      value={setup.ceilingHeight}
+                      onChange={(event) => update("ceilingHeight", Number(event.target.value))}
+                      aria-valuetext={`${setup.ceilingHeight.toFixed(1)} meters`}
+                      className="arcade-range"
+                    />
+                    <div className="flex justify-between text-caption uppercase text-ink-muted" aria-hidden>
+                      <span>{CEILING_MIN} m</span>
+                      <span>{CEILING_MAX} m</span>
+                    </div>
                   </div>
-                  <input
-                    id="ceiling"
-                    type="range"
-                    min={CEILING_MIN}
-                    max={CEILING_MAX}
-                    step={0.1}
-                    value={setup.ceilingHeight}
-                    onChange={(event) => update("ceilingHeight", Number(event.target.value))}
-                    aria-valuetext={`${setup.ceilingHeight.toFixed(1)} meters`}
-                    className="h-tap-min w-full cursor-pointer accent-brand"
-                  />
-                  <div className="flex justify-between font-mono text-code text-ink-muted" aria-hidden>
-                    <span>{CEILING_MIN} m</span>
-                    <span>{CEILING_MAX} m</span>
-                  </div>
+                  <RoomPreview ceiling={setup.ceilingHeight} />
                 </div>
               )}
 
@@ -271,42 +287,52 @@ function SetupForm({ initial }: { initial: Setup }) {
             </div>
           </Step>
 
-          <Step {...sectionProps(4)} title="Rounds" hint="Every round one player draws.">
+          <Step {...stepProps(4)} title="How long do you play?" hint="Every round, someone else draws.">
             <div className="flex flex-col gap-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <span id="rounds-label" className="text-label">
-                  Number of rounds
+                  Rounds
                 </span>
-                <div className="flex items-center gap-3" role="group" aria-labelledby="rounds-label">
+                <div className="flex items-center gap-4" role="group" aria-labelledby="rounds-label">
                   <Button
                     aria-label="Fewer rounds"
                     disabled={setup.rounds <= 1}
                     onClick={() => update("rounds", setup.rounds - 1)}
-                    className="w-tap-min px-0 text-heading-3"
+                    className="w-tap-min px-0 text-[28px]"
                   >
                     −
                   </Button>
-                  <output aria-live="polite" className="w-10 text-center font-mono text-heading-2 tabular-nums">
+                  <output
+                    key={setup.rounds}
+                    aria-live="polite"
+                    className="w-14 animate-pop-in text-center font-display text-heading-1 tabular-nums"
+                  >
                     {setup.rounds}
                   </output>
                   <Button
                     aria-label="More rounds"
                     disabled={setup.rounds >= 10}
                     onClick={() => update("rounds", setup.rounds + 1)}
-                    className="w-tap-min px-0 text-heading-3"
+                    className="w-tap-min px-0 text-[28px]"
                   >
                     +
                   </Button>
                 </div>
               </div>
 
-              <fieldset className="flex flex-col gap-3">
-                <legend className="mb-3 text-label">Draw time</legend>
-                <div className="flex flex-wrap gap-2">
+              <fieldset className="flex flex-col">
+                <legend className="mb-3 text-label">Draw time per round</legend>
+                <div className="flex flex-wrap gap-3">
                   {DRAW_TIMES.map((seconds) => (
                     <label
                       key={seconds}
-                      className="inline-flex min-h-tap-min cursor-pointer items-center rounded-pill border border-line-strong bg-surface-sunken px-4 font-mono text-label has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+                      className={cn(
+                        "inline-flex min-h-tap-min cursor-pointer items-center rounded-pill border-3 border-ink px-4 font-display text-[20px] transition-transform duration-100",
+                        "has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
+                        setup.drawTimeSeconds === seconds
+                          ? "-translate-y-1 bg-yellow shadow-chunky"
+                          : "bg-paper-sunken hover:-translate-y-0.5",
+                      )}
                     >
                       <input
                         type="radio"
@@ -316,24 +342,24 @@ function SetupForm({ initial }: { initial: Setup }) {
                         onChange={() => update("drawTimeSeconds", seconds)}
                         className="sr-only"
                       />
-                      {seconds} s
+                      {seconds}s
                     </label>
                   ))}
                 </div>
               </fieldset>
 
               <div className="lg:hidden">
-                <Summary setup={setup} swarm={swarm} available={available} />
+                <Ticket setup={setup} swarm={swarm} available={available} />
               </div>
             </div>
           </Step>
         </div>
 
-        <aside className="hidden flex-col gap-4 rounded-lg border border-line bg-surface-raised p-6 shadow-raised lg:sticky lg:top-8 lg:flex">
-          <h2 className="font-display text-heading-3">Summary</h2>
-          <Summary setup={setup} swarm={swarm} available={available} />
+        <aside className="hidden flex-col gap-5 lg:sticky lg:top-8 lg:flex">
+          <Ticket setup={setup} swarm={swarm} available={available} />
           {showErrors && firstInvalid !== -1 && (
-            <p role="alert" className="text-body text-danger">
+            <p role="alert" className="flex items-center gap-2 text-body text-on-sky">
+              <StatusBadge tone="danger">Missing</StatusBadge>
               {errors[firstInvalid]}
             </p>
           )}
@@ -345,25 +371,44 @@ function SetupForm({ initial }: { initial: Setup }) {
 
       <nav
         aria-label="Setup steps"
-        className="fixed inset-x-0 bottom-0 z-10 flex gap-3 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 flex gap-3 border-t-3 border-ink bg-sky-raised px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
       >
         {step === 0 ? (
-          <Link
-            href="/"
-            className="inline-flex min-h-tap-lg flex-1 items-center justify-center rounded-md border border-line-strong bg-surface-raised text-label"
-          >
+          <Link href="/" className={cn(buttonClasses({ size: "lg" }), "flex-1 px-0")}>
             Cancel
           </Link>
         ) : (
-          <Button size="lg" className="flex-1" onClick={() => goTo(step - 1)}>
+          <Button size="lg" className="flex-1 px-0" onClick={() => goTo(step - 1)}>
             Back
           </Button>
         )}
         <Button type="submit" variant="primary" size="lg" className="flex-[2]" disabled={creating}>
-          {step === LAST_STEP ? (creating ? "Creating game…" : "Create game") : "Next"}
+          {step === LAST_STEP ? (creating ? "Creating…" : "Create game") : "Next"}
         </Button>
       </nav>
     </form>
+  );
+}
+
+function StepDots({ step, onJump }: { step: number; onJump: (i: number) => void }) {
+  return (
+    <ol className="flex items-center gap-2 lg:hidden" aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
+      {STEPS.map((label, i) => (
+        <li key={label} className="flex-1">
+          <button
+            type="button"
+            onClick={() => onJump(i)}
+            disabled={i >= step}
+            aria-label={`${label}${i < step ? ", done" : i === step ? ", current" : ""}`}
+            className={cn(
+              "block h-3 w-full rounded-pill border-2 border-ink transition-colors duration-300",
+              i <= step ? STEP_COLORS[i] : "bg-sky-raised",
+              i < step && "cursor-pointer",
+            )}
+          />
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -384,82 +429,147 @@ function Step({
 }) {
   const id = `step-${index}`;
   return (
-    <section
+    <Panel
       aria-labelledby={id}
       className={cn(
-        index === current ? "flex" : "hidden",
-        "flex-col gap-4 rounded-lg border bg-surface-raised p-4 sm:p-6 lg:flex",
-        error ? "border-danger" : "border-line",
+        index === current ? "flex animate-slide-in lg:animate-none" : "hidden",
+        "flex-col gap-5 lg:flex",
+        error && "animate-wiggle border-danger",
       )}
     >
-      <div className="flex flex-col gap-1">
-        <h2 id={id} tabIndex={-1} className="font-display text-heading-3 outline-none">
-          <span className="mr-2 font-mono text-ink-muted">{index + 1}</span>
-          {title}
-        </h2>
-        <p className="text-body text-ink-muted">{hint}</p>
+      <div className="flex items-start gap-4">
+        <span
+          aria-hidden
+          className={cn(
+            "grid size-11 shrink-0 place-items-center rounded-md border-3 border-ink font-display text-[22px] shadow-chunky-sm",
+            STEP_COLORS[index],
+            index % 2 === 0 ? "-rotate-3" : "rotate-3",
+          )}
+        >
+          {index + 1}
+        </span>
+        <div className="flex flex-col gap-1">
+          <h2 id={id} tabIndex={-1} className="font-display text-heading-2 outline-none">
+            {title}
+          </h2>
+          <p className="text-body text-ink-muted">{hint}</p>
+        </div>
       </div>
       {children}
       {error && (
-        <p role="alert" className="text-body font-semibold text-danger">
+        <p role="alert" className="flex items-center gap-2 text-body">
+          <StatusBadge tone="danger">Oops</StatusBadge>
           {error}
         </p>
       )}
-    </section>
+    </Panel>
   );
 }
 
-function OptionCard({
+function Tile({
   name,
+  color,
   checked,
   disabled = false,
   onSelect,
-  title,
-  badge,
+  tilt,
   children,
 }: {
   name: string;
+  color: string;
   checked: boolean;
   disabled?: boolean;
   onSelect: () => void;
-  title: string;
-  badge?: ReactNode;
+  tilt?: string;
   children: ReactNode;
 }) {
   return (
     <label
       className={cn(
-        "relative flex min-h-tap-lg flex-col gap-2 rounded-md border bg-surface-sunken p-4",
+        "relative flex min-h-tap-lg flex-col gap-2 rounded-lg border-3 border-ink p-4 text-ink transition-[transform,box-shadow] duration-150 ease-out",
         "has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
-        checked ? "border-brand bg-brand-soft" : "border-line-strong",
-        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+        color,
+        checked && !disabled && cn("-translate-y-1 shadow-chunky-lg", tilt),
+        !checked && !disabled && "cursor-pointer hover:-translate-y-0.5 hover:shadow-chunky",
+        disabled && "cursor-not-allowed opacity-50 grayscale",
       )}
     >
-      <input
-        type="radio"
-        name={name}
-        checked={checked}
-        disabled={disabled}
-        onChange={onSelect}
-        className="sr-only"
-      />
-      <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-label">
-          <span
-            aria-hidden
-            className={cn(
-              "grid size-5 shrink-0 place-items-center rounded-pill border-2",
-              checked ? "border-brand-ink" : "border-line-strong",
-            )}
-          >
-            {checked && <span className="size-2.5 rounded-pill bg-brand-ink" />}
-          </span>
-          {title}
+      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onSelect} className="sr-only" />
+      {checked && !disabled && (
+        <span className="absolute -top-3 -left-2 animate-pop-in rounded-pill border-2 border-ink bg-ink px-2 py-0.5 text-caption uppercase text-paper">
+          Selected
         </span>
-        {badge}
-      </span>
-      <span className="text-body text-ink-muted">{children}</span>
+      )}
+      {children}
     </label>
+  );
+}
+
+function SwarmDots({ real, total }: { real: number; total: number }) {
+  const shown = Math.min(total, 60);
+  return (
+    <span aria-hidden className="flex flex-wrap gap-1 rounded-md border-2 border-ink bg-canvas p-2">
+      {Array.from({ length: shown }, (_, i) => (
+        <span
+          key={i}
+          className={cn("size-2 rounded-pill", i < real ? "animate-twinkle bg-pink" : "bg-cyan")}
+          style={i < real ? undefined : { opacity: 0.55 + ((i * 37) % 45) / 100 }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function AreaIcon({ area }: { area: PlayArea }) {
+  return (
+    <svg viewBox="0 0 48 40" className="h-10 w-12" aria-hidden>
+      {area === "indoor" ? (
+        <>
+          <path d="M4 20 L24 4 L44 20 V38 H4 Z" className="fill-paper stroke-ink" strokeWidth="3" strokeLinejoin="round" />
+          {[14, 24, 34].map((x) => (
+            <circle key={x} cx={x} cy="27" r="3" className="fill-ink" />
+          ))}
+        </>
+      ) : (
+        <>
+          <circle cx="36" cy="10" r="7" className="fill-yellow stroke-ink" strokeWidth="3" />
+          {[8, 18, 28, 14, 24].map((x, i) => (
+            <circle key={i} cx={x} cy={i < 3 ? 22 : 32} r="3" className="fill-ink" />
+          ))}
+        </>
+      )}
+    </svg>
+  );
+}
+
+function RoomPreview({ ceiling }: { ceiling: number }) {
+  const rows = droneRows(ceiling);
+  const cols = Math.min(droneCols(), 10);
+  const height = 120;
+  const ceilingY = height - (ceiling / CEILING_MAX) * (height - 12) - 4;
+  const rowGap = (height - 8 - ceilingY - 10) / Math.max(rows, 1);
+  return (
+    <figure className="flex flex-col items-center gap-2">
+      <svg viewBox={`0 0 200 ${height}`} className="w-full max-w-[200px] rounded-md border-3 border-ink bg-canvas" aria-hidden>
+        <line x1="0" x2="200" y1={ceilingY} y2={ceilingY} className="stroke-yellow" strokeWidth="4" strokeDasharray="10 6" />
+        {Array.from({ length: Math.min(rows, 12) }, (_, r) =>
+          Array.from({ length: cols }, (_, c) => (
+            <circle
+              key={`${r}-${c}`}
+              cx={14 + c * 19}
+              cy={height - 12 - r * rowGap}
+              r="3.5"
+              className={cn("animate-pop-in", r % 2 === 0 ? "fill-cyan" : "fill-lime")}
+              style={{ animationDelay: `${c * 25}ms`, transformBox: "fill-box", transformOrigin: "center" }}
+            />
+          )),
+        )}
+        <line x1="0" x2="200" y1={height - 4} y2={height - 4} className="stroke-sky-line" strokeWidth="4" />
+      </svg>
+      <figcaption className="text-caption uppercase text-ink-muted">
+        {rows} {rows === 1 ? "row" : "rows"} of drones fit
+      </figcaption>
+    </figure>
   );
 }
 
@@ -470,17 +580,22 @@ function DronesAvailable({ swarm, available }: { swarm: SwarmOption | null; avai
     <div
       aria-live="polite"
       className={cn(
-        "flex flex-col gap-2 rounded-md border p-4",
-        few ? "border-warning bg-warning-soft" : "border-line bg-surface-sunken",
+        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border-3 border-ink p-4 text-ink",
+        few ? "bg-orange" : "bg-lime",
       )}
     >
-      <p className="text-body">
-        You can use <span className="font-mono text-heading-3 tabular-nums">{available}</span> of{" "}
-        <span className="font-mono tabular-nums">{swarm.total}</span> drones
-      </p>
+      <span key={available} className="inline-block animate-pop-in font-display text-display-lg leading-none tabular-nums">
+        {available}
+      </span>
+      <span className="flex flex-col">
+        <span className="font-display text-heading-3">drones ready to draw</span>
+        <span className="text-body">
+          of the {swarm.total} in {swarm.name}
+        </span>
+      </span>
       {few && (
-        <p className="flex flex-wrap items-center gap-2 text-body">
-          <StatusBadge tone="warning">Few drones</StatusBadge>
+        <p className="flex w-full flex-wrap items-center gap-2 text-body">
+          <StatusBadge>Few drones</StatusBadge>
           With fewer than {MIN_DRONES_TO_DRAW} drones, drawings get very simple.
         </p>
       )}
@@ -488,24 +603,27 @@ function DronesAvailable({ swarm, available }: { swarm: SwarmOption | null; avai
   );
 }
 
-function Summary({ setup, swarm, available }: { setup: Setup; swarm: SwarmOption | null; available: number }) {
+function Ticket({ setup, swarm, available }: { setup: Setup; swarm: SwarmOption | null; available: number }) {
   const rows: [string, string][] = [
     ["Host", setup.hostName.trim() || "—"],
     ["Mode", MODES.find((mode) => mode.id === setup.mode)?.name ?? "—"],
     ["Swarm", swarm?.name ?? "—"],
-    ["Play area", setup.area === "indoor" ? `Indoor · ${setup.ceilingHeight.toFixed(1)} m ceiling` : "Outdoor"],
+    ["Play area", setup.area === "indoor" ? `Indoor · ${setup.ceilingHeight.toFixed(1)} m` : "Outdoor"],
     ["Drones", swarm ? `${available} of ${swarm.total}` : "—"],
-    ["Rounds", String(setup.rounds)],
-    ["Draw time", `${setup.drawTimeSeconds} s`],
+    ["Rounds", `${setup.rounds} × ${setup.drawTimeSeconds}s`],
   ];
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
-      {rows.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-ink-muted">{label}</dt>
-          <dd className="truncate text-right font-semibold">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <Panel as="div" className="flex rotate-1 flex-col gap-4 bg-yellow">
+      <span className="text-caption uppercase">Your game</span>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y-3 border-dashed border-ink py-4 text-body">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt>{label}</dt>
+            <dd className="truncate text-right font-display text-[20px] tracking-[0.02em]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <span className="text-body">You get a fresh game code when you create the game.</span>
+    </Panel>
   );
 }
