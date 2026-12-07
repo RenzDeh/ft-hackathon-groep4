@@ -7,6 +7,7 @@ import { useSwarmLink } from "@/components/sim/useSwarmLink";
 import { buttonClasses } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { emergencyStop } from "@/lib/drone";
+import { useHostAccess } from "@/lib/realtime";
 import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 import { stageFor } from "@/lib/swarm";
 import type { Drone, GameSettings, Stroke } from "@/lib/types";
@@ -72,7 +73,15 @@ function Room({ code, settings }: { code: string; settings: GameSettings }) {
 
   // The room's swarm on `swarm:{swarmId}`: the real drone gets LIVE status, battery and signal from the bridge.
   // Its commands still stay here (useRoomSwarm makes the swarm without `send`).
-  const link = useSwarmLink({ swarmId, drones: sim.drones ?? NO_ROWS, onLog: sim.onLog, swarm: sim.swarm });
+  // Same browser as the host screen, so the same user: claim again (no-op) before joining, so sending is allowed.
+  const access = useHostAccess(code, swarmId);
+  const link = useSwarmLink({
+    swarmId,
+    drones: sim.drones ?? NO_ROWS,
+    onLog: sim.onLog,
+    swarm: sim.swarm,
+    paused: access !== "ok",
+  });
 
   const send = useHostLink(code, (msg: ToRoom) => {
     setHostSeen(true);

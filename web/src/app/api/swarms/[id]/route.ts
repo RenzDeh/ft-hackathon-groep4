@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { z } from "zod";
-import { supabase } from "@/lib/supabase";
+import { missingServiceKey, supabaseService } from "@/lib/supabaseServer";
 import { isAdmin, unauthorized } from "../../admin/auth";
 import { DEFAULT_BRIDGE_ID, parseSwarmCsv, type CsvDrone, type CsvError } from "../csv";
 
@@ -59,7 +59,9 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const csv = parseSwarmCsv(input.data.csv);
   if (!csv.ok) return fail(422, "The CSV has errors", csv.errors);
 
-  const db = supabase();
+  // Writes need the service_role key: the anon key may only read.
+  const db = supabaseService();
+  if (!db) return missingServiceKey();
   const existing = await db.from("swarms").select("id, drones(id, name, type, uri)").eq("id", id).maybeSingle();
   if (existing.error) return fail(502, readableDbError(existing.error));
   if (!existing.data) return fail(404, "This swarm does not exist");

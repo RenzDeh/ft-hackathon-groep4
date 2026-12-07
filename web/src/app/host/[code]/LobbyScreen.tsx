@@ -196,16 +196,21 @@ function SettingChip({ children }: { children: ReactNode }) {
   );
 }
 
-export function MissingGame({ code }: { code: string }) {
+/** `taken`: the code is held by another browser (claim_game said no), so this screen can't host it. */
+export function MissingGame({ code, taken = false }: { code: string; taken?: boolean }) {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-10">
       <Panel className="flex flex-col gap-4">
         <StatusBadge tone="warning" className="w-fit">
           Not found
         </StatusBadge>
-        <h1 className="font-display text-heading-2">This screen doesn&apos;t know game {code}</h1>
+        <h1 className="font-display text-heading-2">
+          {taken ? `Game ${code} belongs to another host screen` : <>This screen doesn&apos;t know game {code}</>}
+        </h1>
         <p className="text-body text-ink-muted">
-          A lobby opens on the screen where the game was created. Host a new game here to get a fresh code.
+          {taken
+            ? "Only the browser that created this game can host it. Host a new game here to get a fresh code."
+            : "A lobby opens on the screen where the game was created. Host a new game here to get a fresh code."}
         </p>
         <Link href="/host" className={buttonClasses({ variant: "primary", size: "lg", block: true })}>
           Host a new game

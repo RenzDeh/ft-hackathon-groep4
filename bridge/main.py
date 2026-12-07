@@ -114,7 +114,7 @@ async def main():
     url = os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL", "")
     key = os.getenv("SUPABASE_KEY") or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "")
     if not url.startswith("https://") or "<" in url or not key or "<" in key:
-        print("SUPABASE_URL / SUPABASE_KEY missing in bridge/.env (same values as web/.env.local).")
+        print("SUPABASE_URL / SUPABASE_KEY missing in bridge/.env (URL as in web/.env.local, KEY = service_role key).")
         return
     if MODE not in ("mock", "real"):
         print(f"Unknown MODE={MODE}, use mock or real.")
@@ -162,7 +162,8 @@ async def main():
         if handled:
             loop.create_task(log(handled[0], "info", "command", handled[1]))
 
-    channel = client.channel(f"swarm:{SWARM_ID}", {"config": {"broadcast": {"self": False}}})
+    # Private channel (supabase/migrations/0004_lockdown.sql): the service_role key in SUPABASE_KEY may join it.
+    channel = client.channel(f"swarm:{SWARM_ID}", {"config": {"broadcast": {"self": False}, "private": True}})
     channel.on_broadcast("msg", on_msg)
     await channel.subscribe()
     print(f"Bridge online ({MODE}) on swarm:{SWARM_ID}, {len(drones)} real drone(s). Ctrl+C to stop.", flush=True)

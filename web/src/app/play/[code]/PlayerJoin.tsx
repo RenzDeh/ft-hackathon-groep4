@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { StrokeChunk } from "@/components/canvas/DrawCanvas";
 import { useElapsed } from "@/components/game/useElapsed";
 import { ROUND_END_SECONDS, isValidGameCode } from "@/lib/game";
-import { useChannel } from "@/lib/realtime";
+import { useChannel, usePlayerAccess } from "@/lib/realtime";
 import { SUPABASE_CONFIGURED } from "@/lib/supabase";
 import { channels, type GameMessage, type Player } from "@/lib/types";
 import { clearJoined, loadJoined, saveJoined } from "../playerStorage";
@@ -69,12 +69,17 @@ function PlayerGame({ code }: { code: string }) {
     presence: me ? { ...me, role: "player" } : null,
   });
 
-  // Private channel: only this phone hears its word options and its own word.
-  useChannel(SUPABASE_CONFIGURED && me ? channels.player(code, me.id) : null, onMessage, {
+  // Private channel: only this phone hears its word options and its own word. It claims its player id in the
+  // game first (join_game), so nobody else can open this channel with the id they see in Presence.
+  const access = usePlayerAccess(code, me?.id ?? null);
+  useChannel(SUPABASE_CONFIGURED && me && access === "ok" ? channels.player(code, me.id) : null, onMessage, {
     presence: me ? { ...me, role: "player" } : null,
   });
   // The drawer's pick goes only to the host, never to the guessers.
-  const { send: sendHost } = useChannel(SUPABASE_CONFIGURED && me ? channels.host(code) : null, ignore);
+  // Send only (over REST): phones may not read this channel, so they never see another player's guess.
+  const { send: sendHost } = useChannel(SUPABASE_CONFIGURED && me ? channels.host(code) : null, ignore, {
+    sendOnly: true,
+  });
 
   const hostOnline = !SUPABASE_CONFIGURED || presence.some((p) => p.role === "host");
   const players: Player[] = presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }));

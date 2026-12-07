@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { ensureSession, supabase } from "./supabase";
 import { DEFAULT_STAGE, distance3, reserveCount, standbyPositions, type Stage } from "./swarm";
 import type {
   Drone,
@@ -278,13 +278,16 @@ export type SafetyContext = {
 };
 
 // Default log target: the drone_logs table, which the operator tab shows live.
+// Only a signed-in host of a game on this swarm, or the admin, may insert (supabase/migrations/0004_lockdown.sql).
 export function writeDroneLog(entry: DroneLogInput) {
-  supabase()
-    .from("drone_logs")
-    .insert(entry)
-    .then(({ error }) => {
-      if (error) console.warn("drone_logs insert failed", error.message);
-    });
+  ensureSession()
+    .then(() => supabase().from("drone_logs").insert(entry))
+    .then(
+      ({ error }) => {
+        if (error) console.warn("drone_logs insert failed", error.message);
+      },
+      (error: unknown) => console.warn("drone_logs insert failed: no Supabase session", error),
+    );
 }
 
 // Free = parked, healthy and enough battery to fly a round.
