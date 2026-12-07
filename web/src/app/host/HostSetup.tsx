@@ -99,6 +99,8 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
   const swarm =
     swarmList?.swarms.find((option) => option.id === setup.swarmId) ?? swarmList?.swarms[0] ?? null;
   const available = swarm ? maxDronesForArea(swarm.total, setup.area, setup.ceilingHeight) : 0;
+  // Repeat and live follow fly at most 10 drones, however many fit.
+  const droneCount = clampDroneCount(setup.mode, available, available);
   const errors = STEPS.map((_, i) => stepError(i, setup, swarm, available));
   const firstInvalid = errors.findIndex((error) => error !== null);
 
@@ -128,7 +130,7 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
     const settings = gameSettingsSchema.parse({
       mode: setup.mode,
       swarmId: swarm.id,
-      droneCount: clampDroneCount(setup.mode, available, available),
+      droneCount,
       rounds: setup.rounds,
       drawTimeSeconds: setup.drawTimeSeconds,
       chooseTimeSeconds: CHOOSE_TIME_SECONDS,
@@ -289,7 +291,7 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
                 </div>
               )}
 
-              <DronesAvailable swarm={swarm} available={available} />
+              <DronesAvailable swarm={swarm} available={droneCount} checkFew={setup.mode === "skribbl"} />
             </div>
           </Step>
 
@@ -355,14 +357,14 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
               </fieldset>
 
               <div className="lg:hidden">
-                <Ticket setup={setup} swarm={swarm} available={available} reuseCode={reuseCode} />
+                <Ticket setup={setup} swarm={swarm} available={droneCount} reuseCode={reuseCode} />
               </div>
             </div>
           </Step>
         </div>
 
         <aside className="hidden flex-col gap-5 lg:sticky lg:top-8 lg:flex">
-          <Ticket setup={setup} swarm={swarm} available={available} reuseCode={reuseCode} />
+          <Ticket setup={setup} swarm={swarm} available={droneCount} reuseCode={reuseCode} />
           {showErrors && firstInvalid !== -1 && (
             <p role="alert" className="flex items-center gap-2 text-body text-on-sky">
               <StatusBadge tone="danger">Missing</StatusBadge>
@@ -579,9 +581,18 @@ function RoomPreview({ ceiling }: { ceiling: number }) {
   );
 }
 
-function DronesAvailable({ swarm, available }: { swarm: SwarmOption | null; available: number }) {
+function DronesAvailable({
+  swarm,
+  available,
+  checkFew,
+}: {
+  swarm: SwarmOption | null;
+  available: number;
+  /** Only skribbl draws a whole picture; repeat flies about 10 drones on purpose. */
+  checkFew: boolean;
+}) {
   if (!swarm) return null;
-  const few = available < MIN_DRONES_TO_DRAW;
+  const few = checkFew && available < MIN_DRONES_TO_DRAW;
   return (
     <div
       aria-live="polite"
