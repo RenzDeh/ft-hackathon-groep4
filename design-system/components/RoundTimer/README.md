@@ -1,12 +1,12 @@
 # RoundTimer
 
-De resterende tekentijd: een ring die leegloopt plus de tijd in cijfers.
+De resterende tijd als wekker: een papieren wijzerplaat met een ring die leegloopt.
 
 ## Staten
 
-- normaal: ring in `accent`, tijd in `numeral`.
-- `dg-timer--hurry` (laatste 10 seconden): ring en cijfers in `warning`.
+- normaal: ring `cyan`, seconden in Lilita One.
+- laatste 10 seconden: ring `red` en de timer schudt (`shake`).
 
 ## Wat je meegeeft
 
-Resterende en totale seconden. De host bepaalt de tijd; de gsm toont alleen wat de host stuurt. Op het hostscherm schaal je de hele timer naar 1,5x.
+`endsAt` en het totaal in seconden. De host bepaalt de tijd; de gsm toont alleen wat de host stuurt.

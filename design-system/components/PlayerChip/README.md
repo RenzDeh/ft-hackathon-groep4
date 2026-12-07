@@ -1,14 +1,14 @@
 # PlayerChip
 
-Een speler in de lobby of in de spelerslijst tijdens een ronde.
+Een speler als spelstuk: avatar met initialen, naam en eventueel status of punten.
 
 ## Staten
 
-- standaard: initialen in een `accent`-cirkel, naam in `label`.
-- `dg-chip--drawing`: de huidige tekenaar, `brand-soft` met `shadow-glow` en het woord `tekent`. Eén per scherm.
-- `dg-chip--guessed`: heeft het woord geraden, met het woord `geraden` in `success`.
-- met score: de punten in `mono` als `dg-chip__meta`.
+- standaard: `paper`. De avatarkleur komt uit de naam (altijd dezelfde kleur per speler).
+- tekent: `yellow`, avatar wipt op en neer (`bob`), label `drawing`.
+- geraden: `lime`, label `guessed it`.
+- met punten: het getal als label.
 
 ## Wat je meegeeft
 
-Naam (maximaal 16 tekens, anders afkappen met …), initialen, en de staat. Nieuwe spelers schuiven binnen met een fade van 240 ms.
+Naam (max. 20 tekens, afkappen met …) en de staat. Nieuwe spelers verschijnen met `pop-in`.

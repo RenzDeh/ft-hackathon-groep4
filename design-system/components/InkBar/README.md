@@ -1,13 +1,13 @@
 # InkBar
 
-Hoeveel lijn de tekenaar nog kan trekken; lege inkt betekent geen drones meer over.
+Hoeveel lijn je nog kan trekken: elke drone is een beetje inkt.
 
 ## Staten
 
-- normaal: vulling in `brand`, procent in `mono`.
-- `dg-ink--low` (onder 20%): vulling `warning` en de tekst `Bijna op`.
-- `dg-ink--empty` (0%): de tekst `Op` in `danger`; het canvas neemt geen nieuwe lijnen meer aan.
+- normaal: vulling `cyan` (de zwerm), tekst "36 drones left".
+- weinig (onder 20%): vulling `orange`, tekst "Almost out".
+- op: de balk wiebelt één keer, tekst "Out of drones"; tekenen stopt tot je wist of op Done tikt.
 
 ## Wat je meegeeft
 
-Het resterende percentage (0 tot 100). Update hem tijdens het tekenen niet via React-state per punt: pas de breedte rechtstreeks aan of throttle.
+Resterende drones en het totaal. Pas de breedte rechtstreeks aan tijdens het tekenen, niet via React-state per punt.

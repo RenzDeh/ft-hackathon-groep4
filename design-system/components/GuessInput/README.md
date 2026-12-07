@@ -1,14 +1,15 @@
 # GuessInput
 
-Het invoerveld om te raden, met de lijst van gokken erboven.
+De chat met gokken en het invoerveld, zoals in skribbl.io.
 
 ## Gebruik
 
-- Onderaan het gsm-scherm, boven het toetsenbord; het veld blijft zichtbaar als het toetsenbord opent.
-- Een juiste gok toont nooit het woord aan de anderen: "Abdullah heeft het geraden" in `success`.
-- Bijna juist (één letter verschil) toont alleen bij de rader zelf `bijna` in `warning`.
-- Na een juiste gok verdwijnt het veld en zie je `Juist!` met je punten.
+- Iedereen ziet de chat: raders, tekenaar en hostscherm. Elke gok verschijnt ook ±3 s als tekstballon naast de naam in de spelerslijst.
+- Juist geraden: een `lime` regel "Abdullah guessed the word!"; het woord nooit.
+- Bijna juist: alleen de rader zelf ziet een `orange` regel "birds is close!".
+- Wie al geraden heeft, chat alleen nog met wie ook al geraden heeft.
+- De tekenaar kan niet raden: veld disabled met "You're drawing".
 
 ## Wat je meegeeft
 
-`onSubmit` met de gok; de lijst gokken komt van de host. Leeg het veld na versturen en houd de focus erin.
+`onSubmit` met de gok; de berichten komen van de host. Veld leegmaken na versturen en de focus houden.
