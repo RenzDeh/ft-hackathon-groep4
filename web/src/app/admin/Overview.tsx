@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { adminButtonClass } from "@/components/admin/AdminButton";
-import { AdminPage, Card, StatStrip, StatTile, StatusText } from "@/components/admin/AdminPage";
+import { IconCube, IconDrone, IconPlus, IconSignal, IconSwarm } from "@/components/admin/AdminIcons";
+import { AdminPage, Card, KpiCard, KpiGrid, StatusText } from "@/components/admin/AdminPage";
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { AdminTable, Td, Th, Tr } from "@/components/admin/AdminTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/admin/AdminStates";
@@ -42,59 +43,97 @@ export function Overview() {
   else if (swarms.status === "error") bridgeDetail = "Unknown, swarms did not load";
   else if (!ready) bridgeDetail = "Loading…";
   else if (withBridge.length === 0) bridgeDetail = "No swarm uses a bridge";
-  else if (connected > 0) bridgeDetail = <StatusText tone="live">{connected === 1 ? "Telemetry coming in" : `${connected} bridges live`}</StatusText>;
+  else if (connected > 0) bridgeDetail = <StatusText tone="live">Telemetry coming in</StatusText>;
   else bridgeDetail = <StatusText>No bridge connected</StatusText>;
 
   return (
     <AdminPage
       title="Overview"
+      crumbs={[]}
       meta={ready && swarms.source === "mock" && <AdminStatusBadge tone="warning">Mock data</AdminStatusBadge>}
-      actions={
-        <Link href="/admin/swarms/new" className={adminButtonClass({ variant: "primary", size: "sm" })}>
-          New swarm
-        </Link>
-      }
     >
+      <section
+        aria-labelledby="overview-hero"
+        className="relative isolate overflow-hidden rounded-lg bg-primary-ui px-6 py-8 text-on-primary-ui shadow-raised sm:px-10 sm:py-10"
+      >
+        {/* Decoration only: soft circles, like drones in the sky. */}
+        <span aria-hidden className="absolute -top-24 -right-16 -z-10 size-80 rounded-pill bg-white/10" />
+        <span aria-hidden className="absolute -right-40 -bottom-40 -z-10 size-[28rem] rounded-pill bg-white/10" />
+        <span aria-hidden className="absolute top-10 right-1/3 -z-10 size-24 rounded-pill bg-white/5" />
+        <div className="flex max-w-xl flex-col gap-3">
+          <h2 id="overview-hero" className="text-[26px] leading-8 font-bold tracking-tight sm:text-[30px] sm:leading-9">
+            Drone swarm control
+          </h2>
+          <p className="text-ui text-white/85">
+            Build swarms from a CSV, watch the bridge and the real drone, and follow every event in the logs. Real drones
+            run as a dry run: they connect, they never fly.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Link
+              href="/admin/swarms/new"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-white px-4 text-ui font-semibold text-primary-ui hover:bg-white/90"
+            >
+              <IconPlus className="size-4" />
+              New swarm
+            </Link>
+            <Link
+              href="/admin/sim"
+              className="inline-flex h-10 items-center rounded-md border border-white/60 px-4 text-ui font-medium text-white hover:bg-white/10"
+            >
+              Open simulator
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {swarms.status === "error" && (
         <ErrorState title="Could not load the swarms" message={swarms.message} onRetry={swarms.reload} />
       )}
 
-      <StatStrip label="Key figures">
-        <StatTile label="Swarms" value={ready ? list.length : dash} detail={ready && `${withBridge.length} with a bridge`} />
-        <StatTile
+      <KpiGrid label="Key figures">
+        <KpiCard
+          icon={<IconSwarm />}
+          tone="primary"
+          label="Swarms"
+          value={ready ? list.length : dash}
+          detail={ready && `${withBridge.length} with a bridge`}
+        />
+        <KpiCard
+          icon={<IconDrone />}
+          tone="warning"
           label="Drones"
           value={ready ? totals.total : dash}
-          detail={
-            ready && (
-              <>
-                <span className="tabular-nums">{totals.real} real</span>
-                <span aria-hidden className="text-line-strong">·</span>
-                <span className="tabular-nums">{totals.virtual} virtual</span>
-              </>
-            )
-          }
+          detail={ready && `${totals.real} real · ${totals.virtual} virtual`}
         />
-        <StatTile label="Bridges online" value={ready ? `${connected}/${withBridge.length}` : dash} detail={bridgeDetail} />
-        <StatTile
+        <KpiCard
+          icon={<IconSignal />}
+          tone={connected > 0 ? "success" : "neutral"}
+          label="Bridges online"
+          value={ready ? `${connected} / ${withBridge.length}` : dash}
+          detail={bridgeDetail}
+        />
+        <KpiCard
+          icon={<IconCube />}
+          tone={monitor.anyConnected ? "success" : "primary"}
           label="Environment"
           value={monitor.anyConnected ? "Live" : "Sim"}
-          detail={monitor.anyConnected ? "A real drone sends telemetry (dry run)" : "Virtual drones only"}
+          detail={monitor.anyConnected ? "A real drone sends telemetry" : "Virtual drones only"}
         />
-      </StatStrip>
+      </KpiGrid>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card
           title="Warnings and errors"
           description={SUPABASE_CONFIGURED ? "Latest across all swarms" : "Mock data"}
           actions={
-            <Link href="/admin/logs" className="rounded-xs text-ui-sm text-link hover:underline">
+            <Link href="/admin/logs" className={adminButtonClass({ size: "sm" })}>
               All logs
             </Link>
           }
-          bodyClassName="px-4 py-1"
+          bodyClassName="px-5 py-1"
         >
           {alerts.error ? (
-            <ErrorState className="my-3" title="Could not load the logs" message={alerts.error} />
+            <ErrorState className="my-4" title="Could not load the logs" message={alerts.error} />
           ) : !alerts.loaded ? (
             <LoadingState label="Loading logs…" rows={3} className="px-0" />
           ) : alertLogs.length === 0 ? (
@@ -108,9 +147,7 @@ export function Overview() {
           {swarms.status === "loading" ? (
             <LoadingState label="Loading swarms…" rows={2} />
           ) : withBridge.length === 0 ? (
-            <EmptyState title="No swarm uses a bridge">
-              A swarm with a real drone gets a bridge id when you upload it.
-            </EmptyState>
+            <EmptyState title="No swarm uses a bridge">A swarm with a real drone gets a bridge id when you upload it.</EmptyState>
           ) : (
             <AdminTable caption="Bridges per swarm">
               <thead>
@@ -128,12 +165,12 @@ export function Overview() {
                   const reading = bridge.readings[0];
                   return (
                     <Tr key={swarm.id}>
-                      <Td>
-                        <Link href={`/admin/swarms/${swarm.id}`} className="rounded-xs font-medium hover:underline">
+                      <Td className="whitespace-nowrap">
+                        <Link href={`/admin/swarms/${swarm.id}`} className="rounded-xs font-semibold text-ink hover:text-link">
                           {swarm.name}
                         </Link>
                       </Td>
-                      <Td className="font-mono text-ui-sm text-ink-muted">{swarm.bridge_id}</Td>
+                      <Td className="font-mono text-ui-sm whitespace-nowrap text-ink-muted">{swarm.bridge_id}</Td>
                       <Td>
                         <StatusText tone={label.tone}>{label.label}</StatusText>
                         {bridge.status === "connected" && reading && (

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { adminButtonClass } from "@/components/admin/AdminButton";
-import { AdminPage, Card, StatStrip, StatTile, StatusText } from "@/components/admin/AdminPage";
+import { IconCube, IconDrone, IconSignal, IconSwarm } from "@/components/admin/AdminIcons";
+import { AdminPage, Card, KpiCard, KpiGrid, StatusText } from "@/components/admin/AdminPage";
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { AdminTable, Td, Th, Tr } from "@/components/admin/AdminTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/admin/AdminStates";
@@ -77,24 +78,36 @@ export function SwarmDetail({ id }: { id: string }) {
         </Link>
       }
     >
-      <StatStrip label="Swarm details">
-        <StatTile label="Drones" value={count.total} detail={`${count.real} real · ${count.virtual} virtual`} />
-        <StatTile
+      <KpiGrid label="Swarm details">
+        <KpiCard
+          icon={<IconDrone />}
+          tone="warning"
+          label="Drones"
+          value={count.total}
+          detail={`${count.real} real · ${count.virtual} virtual`}
+        />
+        <KpiCard
+          icon={<IconSignal />}
+          tone={bridge.status === "connected" ? "success" : "neutral"}
           label="Bridge"
-          value={<span className="font-mono text-[17px]">{swarm.bridge_id ?? "None"}</span>}
+          value={<span className="font-mono text-[18px]">{swarm.bridge_id ?? "None"}</span>}
           detail={swarm.bridge_id ? <StatusText tone={bridgeLabel.tone}>{bridgeLabel.label}</StatusText> : "Virtual only"}
         />
-        <StatTile
+        <KpiCard
+          icon={<IconCube />}
+          tone="primary"
           label="Last telemetry"
           value={swarm.bridge_id ? ago(bridge.lastSeen, monitor.now) : "—"}
           detail={swarm.bridge_id ? "From the bridge, live" : "No real drones"}
         />
-        <StatTile
+        <KpiCard
+          icon={<IconSwarm />}
+          tone="primary"
           label="Created"
           value={<time dateTime={swarm.created_at}>{dateFormat.format(new Date(swarm.created_at))}</time>}
           detail={<span className="truncate font-mono text-mono-sm">{swarm.id}</span>}
         />
-      </StatStrip>
+      </KpiGrid>
 
       <Card title="Drones" description={`${count.total} in this swarm`}>
         {swarm.drones.length === 0 ? (
@@ -123,7 +136,7 @@ export function SwarmDetail({ id }: { id: string }) {
                       : { tone: "neutral" as const, label: "Not connected" };
                 return (
                   <Tr key={drone.id}>
-                    <Td className="font-medium whitespace-nowrap">{drone.name}</Td>
+                    <Td className="font-semibold whitespace-nowrap">{drone.name}</Td>
                     <Td>
                       <span className="inline-flex items-center gap-1.5 text-ink-muted">
                         <span aria-hidden className={drone.type === "real" ? "size-1.5 rounded-pill bg-brand" : "size-1.5 rounded-pill bg-accent"} />

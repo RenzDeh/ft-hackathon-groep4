@@ -78,6 +78,7 @@ function Demo({ drones: rows, mock }: { drones: Drone[]; mock: boolean }) {
   return (
     <SwarmConsole
       className="flex-1"
+      skin="light"
       link={link}
       drones={drones}
       strokes={strokes}

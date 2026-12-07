@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { adminButtonClass } from "@/components/admin/AdminButton";
+import { IconPlus } from "@/components/admin/AdminIcons";
 import { AdminPage, Card, StatusText } from "@/components/admin/AdminPage";
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { AdminTable, Td, Th, Tr } from "@/components/admin/AdminTable";
@@ -17,7 +18,8 @@ export function SwarmList() {
   const monitor = useBridgeMonitor();
   const router = useRouter();
   const newSwarm = (
-    <Link href="/admin/swarms/new" className={adminButtonClass({ variant: "primary", size: "sm" })}>
+    <Link href="/admin/swarms/new" className={adminButtonClass({ variant: "primary" })}>
+      <IconPlus className="size-4" />
       New swarm
     </Link>
   );
@@ -65,7 +67,7 @@ export function SwarmList() {
                 return (
                   <Tr key={swarm.id} className="cursor-pointer" onClick={() => router.push(href)}>
                     <Td>
-                      <Link href={href} className="rounded-xs font-medium text-ink hover:underline">
+                      <Link href={href} className="rounded-xs font-semibold text-ink hover:text-link">
                         {swarm.name}
                       </Link>
                     </Td>

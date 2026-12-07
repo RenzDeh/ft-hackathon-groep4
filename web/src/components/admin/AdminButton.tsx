@@ -11,7 +11,7 @@ export type AdminButtonVariant = "primary" | "secondary" | "ghost" | "danger" | 
 export type AdminButtonSize = "sm" | "md" | "lg";
 
 const variants: Record<AdminButtonVariant, string> = {
-  primary: "border-transparent bg-primary-ui text-on-primary-ui enabled:hover:bg-primary-ui/85",
+  primary: "border-transparent bg-primary-ui text-on-primary-ui enabled:hover:bg-primary-ui/90",
   secondary: "border-line bg-surface-raised text-ink enabled:hover:border-line-strong enabled:hover:bg-surface-hover",
   ghost: "border-transparent bg-transparent text-ink-muted enabled:hover:bg-surface-hover enabled:hover:text-ink",
   danger: "border-danger/60 bg-danger-soft text-danger enabled:hover:border-danger",
@@ -39,7 +39,7 @@ export function adminButtonClass({
   className?: string;
 } = {}) {
   return cn(
-    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm border font-medium whitespace-nowrap select-none",
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border font-medium whitespace-nowrap select-none",
     "transition-[background-color,border-color,color] duration-150 ease-standard motion-reduce:transition-none",
     "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45",
     variants[variant],

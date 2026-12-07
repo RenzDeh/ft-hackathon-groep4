@@ -7,7 +7,7 @@ import { cn } from "@/components/ui/cn";
  */
 
 export const inputClass = cn(
-  "w-full rounded-sm border border-line bg-surface-sunken px-3 text-ui text-ink placeholder:text-ink-muted/70",
+  "w-full rounded-md border border-line bg-surface-raised px-3 text-ui text-ink placeholder:text-ink-muted/70",
   "transition-[border-color] duration-150 ease-standard motion-reduce:transition-none",
   "hover:border-line-strong focus-visible:border-focus",
   "aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50",

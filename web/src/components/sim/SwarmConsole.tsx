@@ -25,6 +25,11 @@ export type SwarmConsoleProps = {
   /** `host` sizes everything for a projector and turns on the space bar for the stop. */
   variant?: "host" | "admin";
   /**
+   * `light`: the HTML around the 3D view (toolbar, panels) follows the light admin pages. Default `dark`,
+   * the console look of the host screen. The 3D room and the drones look the same in both.
+   */
+  skin?: "dark" | "light";
+  /**
    * Also called after an emergency stop, which is already sent on `swarm:{swarmId}` (bridge):
    * send it on `game:{code}` too, so game.ts ends the round.
    */
@@ -57,6 +62,7 @@ export function SwarmConsole({
   drones,
   strokes,
   variant = "admin",
+  skin = "dark",
   onEmergencyStop,
   onLog,
   logs,
@@ -138,6 +144,7 @@ export function SwarmConsole({
         strokes={strokes}
         onLog={log}
         variant={variant}
+        skin={skin}
         interactive={interactive}
         toolbarActions={actions}
       />
@@ -147,7 +154,8 @@ export function SwarmConsole({
         id={panelId}
         hidden={!open}
         className={cn(
-          "absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:border-l",          host ? "sm:w-160" : "sm:w-lg",
+          "absolute inset-y-0 right-0 z-20 w-full border-line shadow-raised sm:border-l",
+          host ? "sm:w-160" : "sm:w-lg",
         )}
       >
         <OperatorTab
@@ -160,6 +168,7 @@ export function SwarmConsole({
           onLog={log}
           onEmergencyStop={stopped}
           variant={variant}
+          skin={skin}
           hotkey={open}
           actions={
             <AdminButton ref={close} variant="ghost" size={size} onClick={() => setOpen(false)}>
