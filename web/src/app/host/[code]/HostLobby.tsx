@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { CodeTiles } from "@/components/ui/CodeTiles";
 import { cn } from "@/components/ui/cn";
@@ -20,14 +20,20 @@ import {
   joinUrl,
   loadWordPool,
   startGame,
+  tick,
+  type Step,
 } from "@/lib/game";
 import { mockPlayers } from "@/lib/mocks";
 import { useChannel } from "@/lib/realtime";
 import { channels, type GameMessage, type GameState, type Player } from "@/lib/types";
 import { loadHostGame, type HostGame } from "../setupStorage";
+import { HostRound } from "./HostRound";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const MOCK_JOIN_INTERVAL_MS = 1400;
+const TICK_MS = 500;
+
+function ignore() {}
 
 function noopSubscribe() {
   return () => {};
@@ -88,17 +94,75 @@ function useMockPlayers(enabled: boolean) {
 
 function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const [game, setGame] = useState<GameState>(() => createGame(code, hostGame.settings));
+  const gameRef = useRef(game);
+  const sendAllRef = useRef<(msg: GameMessage) => boolean>(() => false);
   const [starting, setStarting] = useState(false);
   const origin = useOrigin();
   const demoPlayers = useMockPlayers(!REALTIME_READY);
 
-  const onMessage = useCallback((msg: GameMessage) => {
-    setGame((current) => handleMessage(current, msg).state);
+  /** Runs one step of the game logic on the latest state and broadcasts what it says to everyone. */
+  const dispatch = useCallback((run: (state: GameState) => Step) => {
+    const step = run(gameRef.current);
+    if (step.state === gameRef.current && step.outgoing.length === 0) return;
+    gameRef.current = step.state;
+    setGame(step.state);
+    for (const out of step.outgoing) {
+      if (out.to === "all") sendAllRef.current(out.message);
+    }
   }, []);
+
+  const onMessage = useCallback((msg: GameMessage) => dispatch((state) => handleMessage(state, msg)), [dispatch]);
 
   const { send, connected, players: presence } = useChannel(REALTIME_READY ? channels.game(code) : null, onMessage, {
     presence: { id: `host-${code}`, name: hostGame.hostName, role: "host" },
   });
+  // The drawer's pick arrives here, so guessers never receive the word.
+  useChannel(REALTIME_READY ? channels.host(code) : null, onMessage);
+
+  useEffect(() => {
+    sendAllRef.current = send;
+  }, [send]);
+
+  // Private channel of the current drawer: their 3 words and, once chosen, their word.
+  const inTurn = game.phase === "choosing_word" || game.phase === "drawing";
+  const drawerChannel = REALTIME_READY && inTurn && game.drawerId ? channels.player(code, game.drawerId) : null;
+  const drawer = useChannel(drawerChannel, ignore);
+  const drawerOnline = drawer.connected && drawer.players.some((p) => p.id === game.drawerId);
+  const sendDrawer = drawer.send;
+
+  useEffect(() => {
+    if (!drawerOnline || !game.drawerId) return;
+    if (game.phase === "choosing_word" && game.chooseEndsAt !== null) {
+      sendDrawer({
+        type: "start_round",
+        round: game.round,
+        totalRounds: game.settings.rounds,
+        drawerId: game.drawerId,
+        chooseEndsAt: game.chooseEndsAt,
+        wordOptions: game.wordOptions,
+      });
+    }
+    if (game.phase === "drawing" && game.word) {
+      sendDrawer({ type: "word_chosen", drawerId: game.drawerId, word: game.word });
+    }
+  }, [
+    drawerOnline,
+    sendDrawer,
+    game.phase,
+    game.round,
+    game.settings.rounds,
+    game.drawerId,
+    game.chooseEndsAt,
+    game.wordOptions,
+    game.word,
+  ]);
+
+  // Timers: pick a word for the drawer when time is up, end the drawing when time is up.
+  useEffect(() => {
+    if (!inTurn) return;
+    const id = setInterval(() => dispatch((state) => tick(state)), TICK_MS);
+    return () => clearInterval(id);
+  }, [inTurn, dispatch]);
 
   const players: Player[] = REALTIME_READY
     ? presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }))
@@ -112,17 +176,15 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     if (missing > 0 || starting) return;
     setStarting(true);
     const pool = await loadWordPool();
-    let state = createGame(code, hostGame.settings);
-    for (const player of players.slice(0, MAX_PLAYERS)) state = addPlayer(state, player).state;
-    const step = startGame(state, pool.words);
-    setGame(step.state);
-    for (const out of step.outgoing) {
-      if (out.to === "all") send(out.message);
-    }
+    dispatch(() => {
+      let state = createGame(code, hostGame.settings);
+      for (const player of players.slice(0, MAX_PLAYERS)) state = addPlayer(state, player).state;
+      return startGame(state, pool.words);
+    });
     setStarting(false);
   }
 
-  if (game.phase !== "lobby") return <RoundStarting game={game} />;
+  if (game.phase !== "lobby") return <HostRound game={game} />;
 
   return (
     <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-36 sm:px-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10 lg:py-10">
@@ -261,21 +323,5 @@ function SettingChip({ children }: { children: ReactNode }) {
     <span className="inline-flex h-8 items-center rounded-pill border-2 border-ink bg-paper-sunken px-3 text-label">
       {children}
     </span>
-  );
-}
-
-function RoundStarting({ game }: { game: GameState }) {
-  const drawer = game.players.find((p) => p.id === game.drawerId);
-  return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-8 px-4 py-10 text-center">
-      <span className="text-caption uppercase text-on-sky-muted">
-        Round {game.round} of {game.settings.rounds}
-      </span>
-      {drawer && <Avatar name={drawer.name} className="size-28 animate-bob text-[44px]" />}
-      <h1 className="font-display text-heading-1 [paint-order:stroke_fill] [text-shadow:0_5px_0_var(--ink)] [-webkit-text-stroke:8px_var(--ink)] sm:text-display-lg">
-        {drawer ? `${drawer.name} is choosing a word…` : "Getting ready…"}
-      </h1>
-      <SwarmStar className="size-24" />
-    </main>
   );
 }
