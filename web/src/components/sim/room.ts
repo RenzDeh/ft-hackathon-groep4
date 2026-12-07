@@ -45,8 +45,15 @@ export const STAGE_POINTS_SCENE: Vec3[] = [GEOFENCE.min[0], GEOFENCE.max[0]].fla
   [GEOFENCE.min[1], GEOFENCE.max[1]].flatMap((y) => [GEOFENCE.min[2], GEOFENCE.max[2]].map((z) => toScene([x, y, z]))),
 );
 
-/** Where the camera starts: far away at the front wall, where the audience is, at eye height. Scene coordinates. */
-export const CAMERA_START_SCENE: Vec3 = toScene([ROOM.width / 2, EYE_HEIGHT, 0.6]);
+/**
+ * Height of the camera at the start: well above the audience, like a balcony,
+ * so the line of sight to the board passes over the student desks and chairs
+ * and they stay out of the picture.
+ */
+export const CAMERA_HEIGHT = 6;
+
+/** Where the camera starts: far away at the front wall, where the audience is, raised above the desks. Scene coordinates. */
+export const CAMERA_START_SCENE: Vec3 = toScene([ROOM.width / 2, CAMERA_HEIGHT, 0.6]);
 
 /** Where the camera looks: the middle of the drawing board. Scene coordinates. */
 export const CAMERA_TARGET_SCENE: Vec3 = toScene([

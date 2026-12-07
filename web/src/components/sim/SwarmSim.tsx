@@ -99,8 +99,12 @@ export function SwarmSim({
 
   const realCount = drones.filter((d) => d.type === "real").length;
   const virtualCount = drones.length - realCount;
-  const [counts, setCounts] = useState<SwarmCounts>({ flying: 0, crashed: 0 });
-  const state = counts.flying > 0 ? `${counts.flying} of ${drones.length} drones flying` : `${drones.length - counts.crashed} drones on standby`;
+  const [counts, setCounts] = useState<SwarmCounts>({ flying: 0, crashed: 0, landed: 0 });
+  const parked = drones.length - counts.crashed - counts.landed;
+  const state =
+    counts.flying > 0
+      ? `${counts.flying} of ${drones.length} drones flying`
+      : `${parked} drones on standby${counts.landed > 0 ? `, ${counts.landed} landed in the room` : ""}`;
   const crashed = counts.crashed > 0 ? `, ${counts.crashed} crashed` : "";
   const summary = `${state}${crashed}: ${virtualCount} virtual, ${realCount} real. ${SIZES}`;
   const [layers, setLayers] = useState<SimLayers>(ALL_LAYERS);
@@ -123,6 +127,7 @@ export function SwarmSim({
           realCount={realCount}
           flyingCount={counts.flying}
           crashedCount={counts.crashed}
+          landedCount={counts.landed}
           interactive={interactive}
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
@@ -272,8 +277,8 @@ function SimCanvas({
             key={id}
             style={{ visibility: "hidden" }}
             className={cn(
-              "absolute top-0 left-0 rounded-pill border px-2 py-0.5 font-mono whitespace-nowrap uppercase will-change-transform",
-              host ? "text-body-lg" : "text-caption",
+              "absolute top-0 left-0 rounded-xs border px-1.5 py-0.5 font-mono whitespace-nowrap uppercase will-change-transform",
+              host ? "text-body-lg" : "text-mono-sm",
               MARK_STYLE[mark],
             )}
           >

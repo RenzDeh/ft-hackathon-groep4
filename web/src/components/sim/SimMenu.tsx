@@ -13,6 +13,8 @@ type SimToolbarProps = {
   /** Drones in the air: flying out, holding their point or flying back. */
   flyingCount: number;
   crashedCount: number;
+  /** On the floor in the room after land() or an emergency stop. */
+  landedCount: number;
   /** Show how to move the camera. */
   interactive: boolean;
   open: boolean;
@@ -33,13 +35,14 @@ export function SimToolbar({
   realCount,
   flyingCount,
   crashedCount,
+  landedCount,
   interactive,
   open,
   onOpenChange,
   panelId,
   actions,
 }: SimToolbarProps) {
-  const dot = host ? "size-4" : "size-3";
+  const dot = host ? "size-3" : "size-1.5";
 
   useEffect(() => {
     if (!open) return;
@@ -53,53 +56,58 @@ export function SimToolbar({
   return (
     // relative z-10: a dropdown of `actions` opens under the toolbar, over the 3D view.
     // On a narrow screen the buttons wrap to a second row, so the counts keep their room.
-    <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface-raised py-2 pr-2 pl-4 text-ink">
+    <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-surface py-1.5 pr-2 pl-4 text-ink">
       <ul
         className={cn(
-          "flex min-w-44 flex-1 flex-wrap items-center gap-x-4 gap-y-1",
-          host ? "text-body-lg" : "text-label",
+          "flex min-w-44 flex-1 flex-wrap items-center gap-x-4 gap-y-1 tabular-nums",
+          host ? "text-body-lg" : "text-ui-sm",
         )}
       >
         <li className="text-ink-muted">
           {flyingCount > 0 ? (
             <>
-              <span className="font-mono text-ink tabular-nums">{flyingCount}</span> of {droneCount} drones flying
+              <span className="font-mono text-ink">{flyingCount}</span> of {droneCount} drones flying
             </>
           ) : (
-            `${droneCount - crashedCount} drones on standby`
+            `${droneCount - crashedCount - landedCount} drones on standby`
           )}
         </li>
-        <li className="flex items-center gap-2">
-          <span className={cn(dot, "shrink-0 rounded-pill bg-accent")} />
-          Virtual <span className="font-mono text-ink-muted">{virtualCount}</span>
+        {landedCount > 0 && (
+          <li className="text-ink-muted">
+            Landed <span className="font-mono text-ink">{landedCount}</span>
+          </li>
+        )}
+        <li className="flex items-center gap-1.5 text-ink-muted">
+          <span aria-hidden className={cn(dot, "shrink-0 rounded-pill bg-accent")} />
+          Virtual <span className="font-mono text-ink">{virtualCount}</span>
         </li>
-        <li className="flex items-center gap-2">
-          <span className={cn(dot, "shrink-0 rounded-pill bg-brand")} />
-          Real <span className="font-mono text-ink-muted">{realCount}</span>
+        <li className="flex items-center gap-1.5 text-ink-muted">
+          <span aria-hidden className={cn(dot, "shrink-0 rounded-pill bg-brand")} />
+          Real <span className="font-mono text-ink">{realCount}</span>
         </li>
         {crashedCount > 0 && (
           <li className="flex items-center gap-2 text-danger">
-            <span className={cn(dot, "shrink-0 rounded-pill bg-danger")} />
+            <span aria-hidden className={cn(dot, "shrink-0 rounded-pill bg-danger")} />
             Crashed <span className="font-mono">{crashedCount}</span>
           </li>
         )}
       </ul>
       {interactive && (
-        <p className={cn("hidden shrink-0 text-ink-muted @3xl:block", host ? "text-body-lg" : "text-body")}>
+        <p className={cn("hidden shrink-0 text-ink-muted @5xl:block", host ? "text-body-lg" : "text-ui-sm")}>
           Drag to orbit · scroll or pinch to zoom
         </p>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        {actions}
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
         <AdminButton
           variant={open ? "secondary" : "ghost"}
+          size={host ? "lg" : "sm"}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => onOpenChange(!open)}
-          className={cn("shrink-0", host && "text-body-lg")}
         >
           {open ? "Close settings" : "Settings"}
         </AdminButton>
+        {actions}
       </div>
     </div>
   );
@@ -120,7 +128,7 @@ type SimSettingsPanelProps = {
  * hide parts of the room, grouped by what they are, and the sizes.
  */
 export function SimSettingsPanel({ id, host, roomSize, geofenceSize, layers, onLayerChange }: SimSettingsPanelProps) {
-  const text = host ? "text-body-lg" : "text-label";
+  const text = host ? "text-body-lg" : "text-ui";
   const layerSwitch = (layer: SimLayer, sample?: ReactNode) => (
     <LayerSwitch
       key={layer}
@@ -138,7 +146,7 @@ export function SimSettingsPanel({ id, host, roomSize, geofenceSize, layers, onL
       aria-label="Sim settings"
       className={cn(
         "absolute inset-y-0 right-0 flex w-full flex-col gap-5 overflow-y-auto border-l border-line bg-surface-raised text-ink shadow-raised",
-        host ? "max-w-md p-6" : "max-w-sm p-4 @2xl:p-6",
+        host ? "max-w-md p-6" : "max-w-xs p-4",
       )}
     >
       <MenuSection title="Swarm">{layerSwitch("labels")}</MenuSection>
@@ -156,7 +164,7 @@ export function SimSettingsPanel({ id, host, roomSize, geofenceSize, layers, onL
         <dl
           className={cn(
             "grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-2 font-mono",
-            host ? "text-body-lg" : "text-code",
+            host ? "text-body-lg" : "text-mono-sm",
           )}
         >
           <dt className="text-ink-muted">Room</dt>
@@ -172,7 +180,7 @@ export function SimSettingsPanel({ id, host, roomSize, geofenceSize, layers, onL
 function MenuSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col">
-      <h3 className="pb-2 text-caption text-ink-muted uppercase">{title}</h3>
+      <h3 className="pb-1 text-ui-sm text-ink-muted">{title}</h3>
       {children}
     </div>
   );
@@ -193,10 +201,10 @@ function LayerSwitch({
   text: string;
 }) {
   return (
-    <label className={cn("flex min-h-tap-min cursor-pointer items-center gap-3 border-t border-line", text)}>
+    <label className={cn("flex min-h-11 cursor-pointer items-center gap-3 border-t border-line-subtle pointer-fine:min-h-9", text)}>
       {sample}
       <span className="flex-1">{label}</span>
-      <span className="w-7 text-right font-mono text-caption text-ink-muted">{checked ? "On" : "Off"}</span>
+      <span className="w-7 text-right font-mono text-mono-sm text-ink-muted">{checked ? "On" : "Off"}</span>
       <input
         type="checkbox"
         role="switch"
@@ -207,13 +215,13 @@ function LayerSwitch({
       <span
         aria-hidden
         className={cn(
-          "relative h-7 w-12 shrink-0 rounded-pill border border-line-strong bg-surface-sunken",
+          "relative h-5 w-9 shrink-0 rounded-pill border border-line-strong bg-surface-sunken",
           "transition-colors duration-120 ease-out motion-reduce:transition-none",
-          "peer-checked:border-transparent peer-checked:bg-brand",
-          "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
-          "after:absolute after:top-1 after:left-1 after:size-[18px] after:rounded-pill after:bg-ink-muted",
+          "peer-checked:border-transparent peer-checked:bg-primary-ui",
+          "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
+          "after:absolute after:top-[3px] after:left-[3px] after:size-3 after:rounded-pill after:bg-ink-muted",
           "after:transition-transform after:duration-120 after:ease-out motion-reduce:after:transition-none",
-          "peer-checked:after:translate-x-5 peer-checked:after:bg-on-brand",
+          "peer-checked:after:translate-x-4 peer-checked:after:bg-on-primary-ui",
         )}
       />
     </label>
