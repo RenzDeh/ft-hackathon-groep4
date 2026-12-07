@@ -10,6 +10,7 @@ export const ROOM = {
   minDistH: 0.4, // side by side
   minDistV: 0.5, // above each other (downwash)
   drawPlaneZ: 1, // the drawing hangs as a board at this depth
+  standbyFrontZ: 2, // standby grid starts here and runs to the back wall, away from the board
 } as const;
 
 const usableWidth = ROOM.width - 2 * ROOM.margin;
@@ -41,4 +42,23 @@ export function clampToRoom([x, y, z]: Vec3): Vec3 {
     clamp(y, ROOM.margin, ROOM.height - ROOM.margin),
     clamp(z, ROOM.margin, ROOM.depth - ROOM.margin),
   ];
+}
+
+// Parking spots on the floor at the back of the room. Drones wait here between rounds,
+// fly one by one to their point on the board and come back here afterwards.
+// y = 0: in standby a drone has landed, so the floor margin does not apply.
+export function standbyPositions(count: number): Vec3[] {
+  const gap = ROOM.minDistH;
+  const cols = Math.floor((ROOM.width - 2 * ROOM.margin) / gap + 1e-9) + 1;
+  const rows = Math.floor((ROOM.depth - ROOM.margin - ROOM.standbyFrontZ) / gap + 1e-9) + 1; // 1e-9: rounding, e.g. 1.6 / 0.4 = 3.9999
+  if (count > cols * rows) throw new Error(`Room too small for ${count} drones`);
+
+  // Center the grid in x; fill rows from the back wall forward.
+  const startX = ROOM.margin + (ROOM.width - 2 * ROOM.margin - (cols - 1) * gap) / 2;
+  const backZ = ROOM.depth - ROOM.margin;
+  return Array.from({ length: count }, (_, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return [startX + col * gap, 0, backZ - row * gap];
+  });
 }
