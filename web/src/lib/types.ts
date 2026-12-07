@@ -119,6 +119,8 @@ export const startRoundSchema = z.object({
   wordOptions: z.array(z.string()).length(3).optional(),
   /** Drones in this game = how much ink the drawer has. */
   droneCount: z.number().int().min(1).max(100),
+  /** Game mode: Repeat gives the drawer one path. Missing means skribbl. */
+  mode: gameModeSchema.optional(),
 });
 
 export const wordChosenByDrawerSchema = z.object({

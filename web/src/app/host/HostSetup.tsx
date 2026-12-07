@@ -17,7 +17,7 @@ import {
   maxDronesForArea,
   type PlayArea,
 } from "./droneCapacity";
-import { generateGameCode } from "@/lib/game";
+import { clampDroneCount, generateGameCode } from "@/lib/game";
 import { loadReuseCode, loadSetup, saveHostGame, saveSetup, type HostSetup as Setup } from "./setupStorage";
 import { fetchSwarms, type SwarmList, type SwarmOption } from "./swarmOptions";
 
@@ -29,7 +29,7 @@ const CHOOSE_TIME_SECONDS = 15;
 
 const MODES: { id: GameMode; name: string; description: string; color: string; available: boolean }[] = [
   { id: "skribbl", name: "Skribbl", description: "One player draws, the drones form the drawing, everyone else guesses.", color: "bg-yellow", available: true },
-  { id: "repeat", name: "Repeat", description: "About 10 drones fly your path over and over.", color: "bg-pink", available: false },
+  { id: "repeat", name: "Repeat", description: "About 10 drones fly your path over and over.", color: "bg-pink", available: true },
   { id: "live_follow", name: "Live follow", description: "The drones follow your finger, live.", color: "bg-cyan", available: false },
 ];
 
@@ -128,7 +128,7 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
     const settings = gameSettingsSchema.parse({
       mode: setup.mode,
       swarmId: swarm.id,
-      droneCount: available,
+      droneCount: clampDroneCount(setup.mode, available, available),
       rounds: setup.rounds,
       drawTimeSeconds: setup.drawTimeSeconds,
       chooseTimeSeconds: CHOOSE_TIME_SECONDS,
@@ -181,7 +181,7 @@ function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string |
             />
           </Step>
 
-          <Step {...stepProps(1)} title="Pick a game mode" hint="Skribbl is ready to play. The others are on their way.">
+          <Step {...stepProps(1)} title="Pick a game mode" hint="Skribbl and Repeat are ready to play. Live follow is on its way.">
             <div role="radiogroup" aria-label="Game mode" className="grid gap-4 sm:grid-cols-3">
               {MODES.map((mode, i) => (
                 <Tile

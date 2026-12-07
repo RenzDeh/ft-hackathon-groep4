@@ -1,5 +1,5 @@
 import type { ChatLine } from "@/components/game/Chat";
-import type { GameMessage, RoundEndMessage, Score, Stroke } from "@/lib/types";
+import type { GameMessage, GameMode, RoundEndMessage, Score, Stroke } from "@/lib/types";
 
 /** What a phone knows about the current turn. Only the drawer ever gets `wordOptions` and `word`. */
 export type PhoneRound = {
@@ -18,6 +18,8 @@ export type PhoneRound = {
   strokes: Stroke[];
   /** Drones in the game = the drawer's ink. */
   droneCount: number;
+  /** Missing in a turn saved before modes existed: that is skribbl. */
+  mode?: GameMode;
   drawingDone: boolean;
   scores: Score[];
   /** Scores when this turn started: the end screen shows what each player got this round. */
@@ -108,7 +110,7 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
       const newGame = round?.gameOver ?? false;
       const same = !newGame && round !== null && round.round === msg.round && round.drawerId === msg.drawerId;
       const scores = newGame ? [] : (round?.scores ?? []);
-      if (same && round.phase === "choosing") return { ...round, wordOptions: msg.wordOptions ?? round.wordOptions };
+      if (same && round.phase === "choosing") return { ...round, wordOptions: msg.wordOptions ?? round.wordOptions, mode: msg.mode ?? round.mode };
       if (same) return round;
       const fresh: PhoneRound = {
         round: msg.round,
@@ -125,6 +127,7 @@ export function applyRoundMessage(round: PhoneRound | null, msg: GameMessage, no
         endWord: null,
         strokes: [],
         droneCount: msg.droneCount,
+        mode: msg.mode,
         drawingDone: false,
         scores,
         startScores: scores,
