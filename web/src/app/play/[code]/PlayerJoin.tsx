@@ -256,7 +256,8 @@ function NameForm({
   ready: boolean;
   onJoin: (name: string) => void;
 }) {
-  const [name, setName] = useState(loadPlayerName);
+  // The host's own QR code carries ?name=, so hosting and playing on your phone is one scan.
+  const [name, setName] = useState(() => new URLSearchParams(window.location.search).get("name")?.slice(0, NAME_MAX) || loadPlayerName());
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const clean = normalizePlayerName(name);

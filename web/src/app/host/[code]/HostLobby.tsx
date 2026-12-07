@@ -380,6 +380,10 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const missing = Math.max(0, MIN_PLAYERS - players.length);
   const full = players.length >= MAX_PLAYERS;
   const url = origin ? joinUrl(code, origin) : joinPath(code);
+  // The host plays too, on their own phone: their QR code has their name filled in.
+  const hostUrl = `${url}${url.includes("?") ? "&" : "?"}name=${encodeURIComponent(hostGame.hostName)}`;
+  const isHostPlayer = (player: Player) => player.name === hostGame.hostName;
+  const hostJoined = players.some(isHostPlayer);
   // The join form is on the home page; /play on its own does not exist.
   const shortUrl = origin ? new URL(origin).host : "this site";
 
@@ -504,6 +508,22 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
           </div>
 
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4" aria-live="polite">
+            {!hostJoined && (
+              <li className="flex flex-col items-center gap-2 rounded-lg border-3 border-dashed border-ink bg-paper p-3 text-center">
+                <span className="text-caption uppercase text-ink-muted">Host · not playing yet</span>
+                <span className="w-full truncate font-display text-heading-3">{hostGame.hostName}</span>
+                <QRCodeSVG
+                  value={hostUrl}
+                  size={120}
+                  marginSize={0}
+                  bgColor="#ffffff"
+                  fgColor="#121a3d"
+                  title={`QR code for ${hostGame.hostName} to join game ${code}`}
+                  className="size-24 rounded-sm border-2 border-ink bg-white p-1"
+                />
+                <span className="text-label">Scan with your own phone to play too</span>
+              </li>
+            )}
             {players.map((player, i) => (
               <li
                 key={player.id}
@@ -514,6 +534,7 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
               >
                 <Avatar name={player.name} className="size-16 text-[24px] lg:size-20 lg:text-[30px]" />
                 <span className="w-full truncate font-display text-heading-3">{player.name}</span>
+                {isHostPlayer(player) && <span className="text-caption uppercase text-ink-muted">Host</span>}
               </li>
             ))}
             {!full && (
