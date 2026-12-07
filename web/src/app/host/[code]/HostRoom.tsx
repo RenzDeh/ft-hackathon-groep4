@@ -101,6 +101,7 @@ function Room({ code, settings }: { code: string; settings: GameSettings }) {
           link={link}
           drones={sim.drones}
           strokes={flight.strokes}
+          loop={settings.mode === "repeat"}
           stage={stage}
           turn={flight.turn}
           onLog={sim.onLog}

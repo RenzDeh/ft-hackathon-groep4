@@ -23,6 +23,8 @@ export type SwarmConsoleProps = {
    * fly the finished drawing and go back to standby at the end of the round.
    */
   strokes?: Stroke[];
+  /** Repeat mode: the drones fly `strokes` as a loop with a fading trail (`game.settings.mode === "repeat"`). */
+  loop?: boolean;
   /** Where the drones fly and how big the board is: the same stage the link's swarm was made with. */
   stage?: Stage;
   /** Changes on every new turn: drones still on their way home are parked at once. */
@@ -66,6 +68,7 @@ export function SwarmConsole({
   link,
   drones,
   strokes,
+  loop,
   stage,
   turn,
   variant = "admin",
@@ -151,6 +154,7 @@ export function SwarmConsole({
           drones={drones}
           swarm={link.swarm}
           strokes={strokes}
+          loop={loop}
           stage={stage}
           turn={turn}
           onLog={log}

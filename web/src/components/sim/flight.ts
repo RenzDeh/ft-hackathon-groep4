@@ -17,7 +17,10 @@ import {
   dronesForLine,
   launchDelay,
   launchSchedule,
+  loopPositions,
+  planLoop,
   type DroneAt,
+  type LoopPlan,
   type Stage,
 } from "@/lib/swarm";
 import type { DroneCommandMessage, Stroke, Vec3 } from "@/lib/types";
@@ -37,6 +40,23 @@ export type DroneMark = "live" | "crashed" | "reserve";
 
 type TimedCommand = { at: number; droneId: string; command: DroneCommand };
 type DrawingPoint = { target: Vec3; color: string; launchAt: number };
+
+/**
+ * Repeat mode: the drones fly the drawn path as a loop (planLoop in lib/swarm.ts). `slots[i]` is the drone
+ * on offset i (null when it crashed and no reserve was free). The loop clock starts once every drone is
+ * on its start point; before that `startedAt` is null.
+ */
+type LoopFlight = { plan: LoopPlan; starts: Vec3[]; slots: (string | null)[]; color: string; startedAt: number | null };
+
+/**
+ * The loop flies a bit slower than a drone can: a reserve that takes over a spot (or a drone that fell
+ * behind) can still catch up with its point on the loop.
+ */
+const LOOP_SPEED_SHARE = 0.8;
+/** A drone this close to its start point is ready for the loop (meters). */
+const LOOP_READY = 0.05;
+/** A drone that simulateCrash sent this close to a lost drone's point on the loop is its reserve (meters). */
+const LOOP_SENT_RESERVE = 0.5;
 
 
 /** Runs a drone command on a drone: a virtual drone flies it, a real one sends it to the bridge (dry run). */
@@ -114,6 +134,9 @@ export class FlightController {
   private readonly points = new Map<string, DrawingPoint>();
   private readonly reserves = new Set<string>();
   private queue: TimedCommand[] = [];
+  private loop: LoopFlight | null = null;
+  /** The drones in the loop, for the trail; a new Set whenever it changes. */
+  private loopIds: ReadonlySet<string> = new Set();
 
   private readonly listeners = new Set<FlightListener>();
 
@@ -176,6 +199,42 @@ export class FlightController {
     this.sortQueue();
   }
 
+  /**
+   * Repeat mode: the drawn path becomes a loop that the drones fly over and over (planLoop in
+   * lib/swarm.ts, at most `stage.droneCount` drones, always far enough apart). They leave one by one
+   * to their start point on the loop; once all are there, every frame moves them along it.
+   */
+  flyLoop(strokes: Stroke[], now: number) {
+    this.standby(now);
+    if (strokes.length === 0) return;
+
+    const pilots = this.swarm.filter((d) => canFly(d) && d.status === "standby");
+    const plan = planLoop(
+      strokes,
+      Math.min(pilots.length, this.stage.droneCount),
+      this.stage,
+      this.stage.maxSpeed * LOOP_SPEED_SHARE,
+    );
+    if (plan.offsets.length === 0) return; // too short or no room: the drones stay on standby
+
+    const starts = loopPositions(plan, 0);
+    // assignGreedy keeps the order of the targets: assignment i flies offset i.
+    const assignments = assignGreedy(pilots.map(at), starts);
+    const color = nearestLedColor(strokes[strokes.length - 1].color, this.ledPalette);
+    for (const flight of launchSchedule(assignments, pilots.map(at), launchDelay(assignments.length))) {
+      this.push(now + flight.startAt, flight.droneId, { name: "setLed", color });
+      this.push(now + flight.startAt, flight.droneId, { name: "goTo", position: flight.target });
+    }
+    this.sortQueue();
+    this.loop = { plan, starts, slots: assignments.map((a) => a.droneId), color, startedAt: null };
+    this.loopIdsChanged();
+  }
+
+  /** The drones flying the loop right now (repeat mode), for the fading trail. */
+  looping(): ReadonlySet<string> {
+    return this.loopIds;
+  }
+
   /** End of the round: every drone in the drawing flies straight back to its standby spot, all at once. */
   standby(now: number) {
     const leaving = [...this.points].filter(([, point]) => point.launchAt <= now);
@@ -183,6 +242,7 @@ export class FlightController {
     this.points.clear();
     this.reserves.clear();
     this.sendHome(leaving, now);
+    this.endLoop(now);
     this.sortQueue();
     this.onMarksChange();
   }
@@ -192,9 +252,10 @@ export class FlightController {
    * starts with the whole swarm ready. A drone that holds a point, lands or is stopped keeps going.
    */
   newTurn() {
-    this.queue = this.queue.filter((c) => this.points.has(c.droneId));
+    const holds = (id: string) => this.points.has(id) || this.loopIds.has(id);
+    this.queue = this.queue.filter((c) => holds(c.droneId));
     for (const drone of this.swarm) {
-      if (!this.points.has(drone.id) && drone.status === "flying") drone.park();
+      if (!holds(drone.id) && drone.status === "flying") drone.park();
     }
   }
 
@@ -209,19 +270,123 @@ export class FlightController {
     if (due > 0) this.queue = this.queue.slice(due);
 
     // Emergency stop (lib/drone.ts): every drone lands, so the drawing is over. No reserves.
-    if (this.points.size > 0 && this.swarm.some((d) => d.stopped)) {
+    if ((this.points.size > 0 || this.loop) && this.swarm.some((d) => d.stopped)) {
       this.queue = [];
       this.points.clear();
       this.reserves.clear();
+      this.loop = null;
+      this.loopIdsChanged();
       this.onMarksChange();
       return;
     }
+
+    if (this.loop) this.updateLoop(this.loop, now);
 
     for (const [id, point] of this.points) {
       if (point.launchAt > now) continue;
       const drone = this.byId.get(id)!;
       if (isLost(drone)) this.takeOver(drone, point, now);
     }
+  }
+
+  /**
+   * One frame of the loop: a drone that is out gets a reserve on its spot, and once every drone is on
+   * its start point the loop clock runs and each drone gets the next point of the loop (goTo, like a
+   * real drone would).
+   */
+  private updateLoop(loop: LoopFlight, now: number) {
+    const positions = loop.startedAt === null ? loop.starts : loopPositions(loop.plan, (now - loop.startedAt) / 1000);
+
+    loop.slots.forEach((id, i) => {
+      const drone = id ? this.byId.get(id) : undefined;
+      if (drone && isLost(drone)) this.takeOverLoop(loop, i, drone, positions[i]);
+    });
+
+    if (loop.startedAt === null) {
+      const launching = new Set(this.queue.map((c) => c.droneId));
+      const ready = loop.slots.every((id, i) => {
+        const drone = id ? this.byId.get(id) : undefined;
+        if (!drone || isLost(drone)) return true;
+        const [x, y, z] = drone.position;
+        const [sx, sy, sz] = loop.starts[i];
+        return !launching.has(drone.id) && Math.hypot(x - sx, y - sy, z - sz) < LOOP_READY;
+      });
+      if (ready) loop.startedAt = now;
+      return;
+    }
+
+    loop.slots.forEach((id, i) => {
+      const drone = id ? this.byId.get(id) : undefined;
+      if (drone && !isLost(drone)) drone.goTo(positions[i]);
+    });
+  }
+
+  /**
+   * A loop drone is out: the nearest free drone (handleFailure, lib/drone.ts) flies to its point on the
+   * loop and keeps that spot. A reserve that was still waiting for its own launch hands that launch to
+   * another free drone.
+   */
+  private takeOverLoop(loop: LoopFlight, slot: number, lost: SwarmDrone, point: Vec3) {
+    loop.slots[slot] = null;
+    this.reserves.delete(lost.id);
+    // simulateCrash (lib/drone.ts) may already have sent a reserve to the point where the drone was.
+    const sent = this.swarm.find(
+      (d) =>
+        d.id !== lost.id &&
+        d.status === "flying" &&
+        d.target !== null &&
+        !this.loopIds.has(d.id) &&
+        !this.points.has(d.id) &&
+        Math.hypot(d.target[0] - point[0], d.target[1] - point[1], d.target[2] - point[2]) < LOOP_SENT_RESERVE,
+    );
+    const reserve = sent ?? handleFailure(
+      this.swarm,
+      lost.id,
+      point,
+      this.context(),
+      lost.status === "crashed" ? "crash" : "low_battery",
+    );
+    if (reserve) {
+      const other = loop.slots.indexOf(reserve.id);
+      if (other !== -1) this.handOverLoopLaunch(loop, other, reserve.id);
+      reserve.setLed(loop.color);
+      loop.slots[slot] = reserve.id;
+      this.reserves.add(reserve.id);
+    }
+    this.loopIdsChanged();
+    this.onMarksChange();
+  }
+
+  private handOverLoopLaunch(loop: LoopFlight, slot: number, droneId: string) {
+    const launch = this.queue.filter((c) => c.droneId === droneId);
+    this.queue = this.queue.filter((c) => c.droneId !== droneId);
+    loop.slots[slot] = null;
+    const free = this.swarm.filter(
+      (d) => canFly(d) && d.status === "standby" && !d.target && !loop.slots.includes(d.id) && d.id !== droneId,
+    );
+    const [pick] = assignGreedy(free.map(at), [loop.starts[slot]]);
+    if (!pick || launch.length === 0) return;
+    loop.slots[slot] = pick.droneId;
+    for (const c of launch) this.push(c.at, pick.droneId, c.command);
+    this.sortQueue();
+  }
+
+  /** The loop is over: its drones fly home (a drone still waiting for its launch just stays). */
+  private endLoop(now: number) {
+    if (!this.loop) return;
+    const ids = this.loop.slots.filter((id): id is string => id !== null);
+    const waiting = new Set(this.queue.filter((c) => ids.includes(c.droneId)).map((c) => c.droneId));
+    this.queue = this.queue.filter((c) => !waiting.has(c.droneId));
+    for (const id of ids) {
+      const drone = this.byId.get(id);
+      if (drone && !waiting.has(id) && drone.status === "flying") this.push(now, id, { name: "goTo", position: drone.home });
+    }
+    this.loop = null;
+    this.loopIdsChanged();
+  }
+
+  private loopIdsChanged() {
+    this.loopIds = new Set(this.loop?.slots.filter((id): id is string => id !== null) ?? []);
   }
 
   /** Listen to events and label changes; returns the function to stop. */

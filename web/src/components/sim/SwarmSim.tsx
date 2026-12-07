@@ -20,6 +20,7 @@ import type { Drone, Stroke } from "@/lib/types";
 import { adminFonts } from "@/components/admin/fonts";
 import { cn } from "@/components/ui/cn";
 import { DroneSwarm, type SwarmCounts } from "./DroneSwarm";
+import { LoopTrail } from "./LoopTrail";
 import { FlightController, type DroneMark } from "./flight";
 import { type SimLayers } from "./layers";
 import { useStoredLayers } from "./useStoredLayers";
@@ -83,6 +84,11 @@ export type SwarmSimProps = {
    */
   strokes?: Stroke[];
   /**
+   * Repeat mode: the drones fly `strokes` as a loop, over and over, with a fading trail behind them
+   * (`planLoop` in lib/swarm.ts). Default: they hold the points of the drawing.
+   */
+  loop?: boolean;
+  /**
    * Where the drones fly (`stageFor` in lib/swarm.ts): indoor with the host's ceiling, or outdoor, and the board
    * for the game's drone count. Make the swarm with the same stage (`createSwarm(rows, { stage })`). Default: the classroom.
    */
@@ -116,6 +122,7 @@ export function SwarmSim({
   drones,
   swarm: givenSwarm,
   strokes,
+  loop = false,
   stage = DEFAULT_STAGE,
   turn,
   onLog,
@@ -179,6 +186,7 @@ export function SwarmSim({
               swarm={swarm}
               swarmId={drones[0]?.swarm_id ?? ""}
               strokes={strokes}
+              loop={loop}
               scene={scene}
               turn={turn}
               onLog={onLog}
@@ -218,6 +226,7 @@ function SimCanvas({
   swarm,
   swarmId,
   strokes,
+  loop,
   scene,
   turn,
   onLog,
@@ -225,7 +234,7 @@ function SimCanvas({
   interactive,
   variant,
   layers,
-}: Pick<SwarmSimProps, "strokes" | "onLog" | "variant" | "turn"> & {
+}: Pick<SwarmSimProps, "strokes" | "onLog" | "variant" | "turn" | "loop"> & {
   scene: SimScene;
   swarm: SwarmDrone[];
   swarmId: string;
@@ -252,12 +261,13 @@ function SimCanvas({
     [controller, onLog],
   );
 
-  // A new drawing: the drones fly it. No drawing (end of the round): back to standby.
+  // A new drawing: the drones fly it (repeat mode: as a loop). No drawing (end of the round): back to standby.
   useEffect(() => {
     if (!controller) return;
-    if (strokes && strokes.length > 0) controller.fly(strokes, performance.now());
-    else controller.standby(performance.now());
-  }, [controller, strokes]);
+    if (!strokes || strokes.length === 0) controller.standby(performance.now());
+    else if (loop) controller.flyLoop(strokes, performance.now());
+    else controller.fly(strokes, performance.now());
+  }, [controller, strokes, loop]);
 
   // The next turn: whoever is still on the way home is parked at once (not on the first render).
   const shownTurn = useRef(turn);
@@ -314,6 +324,7 @@ function SimCanvas({
           labelAnchorsRef={droneAnchors}
           onCounts={onCounts}
         />
+        <LoopTrail swarm={swarm} scene={scene} controller={controller} colors={colors} />
         <ProjectedLabels anchors={droneAnchors} container={droneLabels} />
 
         {/* key: a new stage puts the camera back on its start, aimed at the new board. */}
