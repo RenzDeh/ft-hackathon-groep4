@@ -266,6 +266,7 @@ function startTurn(state: GameState, drawerId: string, round: number, wordPool: 
     drawerId,
     chooseEndsAt,
     droneCount: state.settings.droneCount,
+    mode: state.settings.mode,
   };
   return done(next, [
     { to: "all", message: base },
@@ -416,9 +417,12 @@ function handleGuess(state: GameState, playerId: string, text: string, now: numb
 function handleStroke(state: GameState, msg: StrokeMessage): Step {
   if (state.phase !== "drawing" || msg.drawerId !== state.drawerId || state.drawingDone) return done(state);
   const existing = state.strokes.find((s) => s.id === msg.strokeId);
+  const added = { id: msg.strokeId, color: msg.color, points: msg.points };
   const strokes = existing
     ? state.strokes.map((s) => (s.id === msg.strokeId ? { ...s, points: [...s.points, ...msg.points] } : s))
-    : [...state.strokes, { id: msg.strokeId, color: msg.color, points: msg.points }];
+    : state.settings.mode === "repeat"
+      ? [added]
+      : [...state.strokes, added];
   return done({ ...state, strokes });
 }
 
