@@ -5,7 +5,7 @@ import { isAdmin } from "@/app/api/admin/auth";
 import { AdminLogin, AdminSession, AdminSessionCheck } from "@/components/admin/AdminSession";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { BridgeMonitor } from "@/components/admin/BridgeMonitor";
-import { adminFonts } from "@/components/admin/fonts";
+import { adminFonts, adminPageFonts } from "@/components/admin/fonts";
 import { SwarmsProvider } from "@/components/admin/useSwarms";
 
 /**
@@ -26,7 +26,11 @@ export const metadata: Metadata = {
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <div data-theme="admin" className={`${adminFonts} fixed inset-0 z-20 flex flex-col bg-surface text-ui text-ink antialiased`}>
+    <div
+      data-theme="admin"
+      data-skin="light"
+      className={`${adminFonts} ${adminPageFonts} fixed inset-0 z-20 flex flex-col bg-surface text-ui text-ink antialiased`}
+    >
       <Suspense fallback={<AdminSessionCheck />}>
         <AdminGate>{children}</AdminGate>
       </Suspense>

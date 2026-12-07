@@ -34,7 +34,7 @@ export function Th({ className, ...props }: ComponentPropsWithoutRef<"th">) {
     <th
       scope="col"
       className={cn(
-        "h-9 border-b border-line px-4 text-ui-sm font-normal whitespace-nowrap text-ink-muted",
+        "h-10 border-b border-line bg-surface-sunken px-5 text-mono-sm font-semibold tracking-wide whitespace-nowrap text-ink-muted uppercase",
         className,
       )}
       {...props}
@@ -43,7 +43,7 @@ export function Th({ className, ...props }: ComponentPropsWithoutRef<"th">) {
 }
 
 export function Td({ className, ...props }: ComponentPropsWithoutRef<"td">) {
-  return <td className={cn("h-10 border-b border-line-subtle px-4 align-middle", className)} {...props} />;
+  return <td className={cn("h-12 border-b border-line-subtle px-5 align-middle", className)} {...props} />;
 }
 
 export function Tr({ className, ...props }: ComponentPropsWithoutRef<"tr">) {
