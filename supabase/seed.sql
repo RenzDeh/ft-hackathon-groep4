@@ -28,17 +28,23 @@ delete from words where word in (
   'piramide', 'eiffeltoren', 'helikopter', 'spook'
 );
 
--- Bestaande woorden worden overgeslagen.
+-- Woorden die te moeilijk bleken voor een handvol drones.
+delete from words where word in (
+  'cat', 'dog', 'car', 'bicycle', 'banana', 'glasses', 'umbrella', 'airplane', 'guitar',
+  'spider', 'butterfly', 'castle', 'train', 'candy', 'scissors', 'lamp', 'chair', 'table',
+  'bridge', 'christmas tree', 'snowman', 'lighthouse', 'windmill', 'elephant', 'giraffe',
+  'eiffel tower', 'helicopter', 'robot'
+);
+
+-- Vooral eenvoudige vormen en dingen van een paar lijnen. Bestaande woorden worden overgeslagen.
 insert into words (word) values
-  ('house'), ('tree'), ('sun'), ('moon'), ('star'),
-  ('heart'), ('fish'), ('cat'), ('dog'), ('car'),
-  ('bicycle'), ('flower'), ('apple'), ('banana'), ('ball'),
-  ('boat'), ('cloud'), ('glasses'), ('key'), ('umbrella'),
-  ('ice cream'), ('cake'), ('crown'), ('arrow'), ('ladder'),
-  ('airplane'), ('rocket'), ('guitar'), ('snake'), ('spider'),
-  ('butterfly'), ('castle'), ('train'), ('lightning'), ('rainbow'),
-  ('candy'), ('scissors'), ('lamp'), ('chair'), ('table'),
-  ('mountain'), ('bridge'), ('christmas tree'), ('snowman'), ('anchor'),
-  ('drone'), ('lighthouse'), ('windmill'), ('elephant'), ('giraffe'),
-  ('pyramid'), ('eiffel tower'), ('helicopter'), ('ghost'), ('robot')
+  ('circle'), ('square'), ('triangle'), ('rectangle'), ('diamond'),
+  ('oval'), ('pentagon'), ('hexagon'), ('star'), ('heart'),
+  ('cross'), ('arrow'), ('spiral'), ('zigzag'), ('wave'),
+  ('smiley'), ('sun'), ('moon'), ('cloud'), ('lightning'),
+  ('rainbow'), ('house'), ('tree'), ('flower'), ('apple'),
+  ('fish'), ('snake'), ('ball'), ('key'), ('ladder'),
+  ('crown'), ('boat'), ('rocket'), ('drone'), ('kite'),
+  ('flag'), ('envelope'), ('cup'), ('tent'), ('mountain'),
+  ('pyramid'), ('ice cream'), ('cake'), ('anchor'), ('ghost')
 on conflict (word) do nothing;
