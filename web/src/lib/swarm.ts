@@ -178,6 +178,7 @@ export function planDrawing(
 
   const points = resample(strokes, count);
   const positions = points.map((p) => clampToRoom(canvasToRoom(p)));
+  // resample puts the corners first, so when two points are too close the corner stays.
   const keep = conflictFreeIndices(positions);
   const targets = keep.map((i) => positions[i]);
   const colors = keep.map((i) => points[i].color);
