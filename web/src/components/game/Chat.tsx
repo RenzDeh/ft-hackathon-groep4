@@ -7,7 +7,8 @@ export type ChatLine = {
   id: string;
   name?: string;
   text: string;
-  tone?: "default" | "correct" | "close" | "system";
+  /** insider: chat between players who already guessed the word (only they see it). */
+  tone?: "default" | "correct" | "close" | "system" | "insider";
 };
 
 const tones: Record<NonNullable<ChatLine["tone"]>, string> = {
@@ -15,6 +16,7 @@ const tones: Record<NonNullable<ChatLine["tone"]>, string> = {
   correct: "bg-lime font-bold",
   close: "bg-orange font-bold",
   system: "text-ink-muted italic",
+  insider: "bg-lime/35",
 };
 
 /** Guesses and game events, newest at the bottom. `children` is the input under it (see #40). */
@@ -44,6 +46,8 @@ export function Chat({ lines, children, className }: { lines: ChatLine[]; childr
               </b>
             )}
             {line.text}
+            {line.tone === "correct" && <span className="sr-only"> (correct)</span>}
+            {line.tone === "insider" && <span className="text-[12px] font-extrabold uppercase text-ink-muted"> · guessed only</span>}
           </li>
         ))}
       </ol>

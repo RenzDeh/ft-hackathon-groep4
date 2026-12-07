@@ -9,6 +9,7 @@ import { ReadOnlyCanvas } from "@/components/canvas/ReadOnlyCanvas";
 import { Chat, type ChatLine } from "@/components/game/Chat";
 import { GameLayout } from "@/components/game/GameLayout";
 import { GameTopBar, WordHint } from "@/components/game/GameTopBar";
+import { GuessInput } from "@/components/game/GuessInput";
 import { PlayerList } from "@/components/game/PlayerList";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
@@ -29,6 +30,7 @@ export function PlayerRound({
   onPick,
   onStroke,
   onDrawingEdit,
+  onGuess,
 }: {
   round: PhoneRound;
   me: Player;
@@ -37,6 +39,7 @@ export function PlayerRound({
   onPick: (word: string) => void;
   onStroke: (chunk: StrokeChunk) => void;
   onDrawingEdit: (msg: GameMessage) => void;
+  onGuess: (text: string) => void;
 }) {
   const [color, setColor] = useState<string>(DEFAULT_COLOR);
   const canvasRef = useRef<DrawCanvasHandle>(null);
@@ -116,6 +119,30 @@ export function PlayerRound({
     name: playerId ? nameOf(playerId) : undefined,
   }));
 
+  const iGuessed = round.guessedIds.includes(me.id);
+  const guessing = round.phase === "drawing" && !drawing;
+  const guessPlaceholder = drawing
+    ? "You're drawing"
+    : round.phase !== "drawing"
+      ? "Wait for the drawing…"
+      : iGuessed
+        ? "Chat with who got it"
+        : "Type your guess";
+
+  const guessArea = (
+    <div className="flex flex-col gap-2">
+      {iGuessed && round.phase === "drawing" && (
+        <p
+          role="status"
+          className="animate-pop-in rounded-md border-3 border-ink bg-lime px-3 py-1.5 text-center font-display text-[20px] text-ink"
+        >
+          You got it! +{round.gains[me.id] ?? 0}
+        </p>
+      )}
+      <GuessInput onGuess={onGuess} disabled={!guessing} placeholder={guessPlaceholder} />
+    </div>
+  );
+
   // Keep the drawer in the list even if presence hasn't caught up yet.
   const everyone = players.some((p) => p.id === me.id) ? players : [...players, me];
 
@@ -178,9 +205,15 @@ export function PlayerRound({
             drawerId={round.drawerId}
             guessedIds={round.guessedIds}
             meId={me.id}
+            bubbles={round.bubbles}
           />
         }
-        chat={<Chat lines={lines} />}
+        chat={
+          <Chat lines={lines}>
+            <div className="hidden lg:block">{guessArea}</div>
+          </Chat>
+        }
+        footer={<div className="lg:hidden">{guessArea}</div>}
       />
 
       {round.phase === "choosing" && drawing && <WordPicker round={round} onPick={onPick} />}

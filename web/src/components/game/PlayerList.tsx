@@ -1,6 +1,11 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { Avatar } from "@/components/ui/PlayerChip";
 import type { Player, Score } from "@/lib/types";
+
+const BUBBLE_MS = 3000;
 
 /** Players ranked by score, like skribbl.io. Drawing and guessed are shown with a word, not only a color. */
 export function PlayerList({
@@ -9,6 +14,7 @@ export function PlayerList({
   drawerId,
   guessedIds = [],
   meId,
+  bubbles = {},
   className,
 }: {
   players: Player[];
@@ -16,6 +22,8 @@ export function PlayerList({
   drawerId: string | null;
   guessedIds?: string[];
   meId?: string;
+  /** Last thing each player said; shows ±3 s as a speech bubble next to the name. */
+  bubbles?: Record<string, { id: string; text: string }>;
   className?: string;
 }) {
   const scoreOf = (id: string) => scores.find((s) => s.playerId === id)?.score ?? 0;
@@ -30,7 +38,7 @@ export function PlayerList({
           <li
             key={player.id}
             className={cn(
-              "flex items-center gap-2 rounded-md border-2 border-ink px-2 py-1.5 text-ink",
+              "relative flex items-center gap-2 rounded-md border-2 border-ink px-2 py-1.5 text-ink",
               drawing ? "bg-yellow" : guessed ? "bg-lime" : "bg-paper",
             )}
           >
@@ -47,9 +55,27 @@ export function PlayerList({
                 {guessed && <span className="font-extrabold uppercase text-ink"> · guessed</span>}
               </span>
             </span>
+            {bubbles[player.id] && <Bubble key={bubbles[player.id].id} text={bubbles[player.id].text} />}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+function Bubble({ text }: { text: string }) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), BUBBLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
+  return (
+    <span
+      aria-hidden
+      className="absolute top-1/2 right-1.5 max-w-[55%] -translate-y-1/2 animate-pop-in truncate rounded-md border-2 border-ink bg-paper px-2 py-0.5 text-[13px] font-bold shadow-chunky-sm"
+    >
+      {text}
+    </span>
   );
 }

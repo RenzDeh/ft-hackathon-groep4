@@ -375,12 +375,25 @@ export function checkGuess(text: string, word: string): GuessVerdict {
 
 function handleGuess(state: GameState, playerId: string, text: string, now: number): Step {
   if (state.phase !== "drawing" || !state.word) return done(state);
-  if (playerId === state.drawerId || state.correctGuessers.includes(playerId)) return done(state);
+  if (playerId === state.drawerId) return done(state);
   if (!state.players.some((p) => p.id === playerId)) return done(state);
+
+  // Already guessed: keep chatting, but only with the others who know the word (and the drawer), like skribbl.io.
+  if (state.correctGuessers.includes(playerId)) {
+    const knowers = [...new Set([...state.correctGuessers, ...(state.drawerId ? [state.drawerId] : [])])];
+    return done(
+      state,
+      knowers.map((id) => ({ to: { playerId: id }, message: { type: "guess", playerId, text, verdict: "wrong" } })),
+    );
+  }
 
   const verdict = checkGuess(text, state.word);
   if (verdict === "close") {
-    return done(state, [{ to: { playerId }, message: { type: "guess", playerId, text, verdict: "close" } }]);
+    // Everyone sees a normal guess; only the guesser hears that it was close.
+    return done(state, [
+      { to: "all", message: { type: "guess", playerId, text, verdict: "wrong" } },
+      { to: { playerId }, message: { type: "guess", playerId, text, verdict: "close" } },
+    ]);
   }
   if (verdict === "wrong") {
     return done(state, [{ to: "all", message: { type: "guess", playerId, text, verdict: "wrong" } }]);
