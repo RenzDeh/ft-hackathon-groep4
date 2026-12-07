@@ -8,7 +8,7 @@ import {
   type SafetyContext,
   type SwarmDrone,
 } from "@/lib/drone";
-import { resample } from "@/lib/resample";
+import { fitToBoard, resample } from "@/lib/resample";
 import {
   assignGreedy,
   canvasToRoom,
@@ -156,8 +156,10 @@ export class FlightController {
    * drawing builds in a few seconds). Called again with more lines, the
    * drones in the air move to their new point and the new ones join.
    */
-  fly(strokes: Stroke[], now: number) {
-    if (strokes.length === 0) return this.standby(now);
+  fly(drawn: Stroke[], now: number) {
+    if (drawn.length === 0) return this.standby(now);
+    // A small drawing is scaled up to fill the board, so it gets enough drones.
+    const strokes = fitToBoard(drawn);
 
     const pilots = this.swarm.filter((d) => canFly(d) && (d.status === "standby" || this.points.has(d.id)));
     // One drone per minSpacing of line, never more than the game's drones: full ink = stage.droneCount drones.

@@ -102,6 +102,28 @@ function pointAt(points: Point[], along: number): Point {
   return points[points.length - 1];
 }
 
+const FILL = 0.9; // a scaled-up drawing fills 90% of the board, so the drones keep away from its edge
+
+// Every drone needs minSpacing of line, so a small drawing (a flag in a corner) only gets a few drones.
+// Scaled up until it fills the board, it gets as many as the swarm has. Same scale for x and y, so the
+// shape stays the same; a drawing that already fills the board stays as it is.
+export function fitToBoard(strokes: Stroke[], fill = FILL): Stroke[] {
+  const points = strokes.flatMap((stroke) => stroke.points);
+  if (points.length === 0) return strokes;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const size = Math.max(maxX - minX, maxY - minY);
+  if (size < 1e-3) return strokes; // only a dot: nothing to scale
+  const scale = fill / size;
+  if (scale <= 1) return strokes;
+  const [cx, cy] = [(minX + maxX) / 2, (minY + maxY) / 2];
+  return strokes.map((stroke) => ({
+    ...stroke,
+    points: stroke.points.map((p) => ({ x: 0.5 + (p.x - cx) * scale, y: 0.5 + (p.y - cy) * scale })),
+  }));
+}
+
 // The drawing has hundreds of uneven points; this returns exactly n. Every corner and line end
 // gets a drone first (otherwise the tips of a star fall between two drones), the rest is spread
 // evenly over the lines between the corners. Between strokes we jump, no connecting line.
