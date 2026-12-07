@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { mockWords } from "./mocks";
+import { supabase } from "./supabase";
 import {
   DEMO_SWARM_ID,
   playerSchema,
@@ -146,6 +149,24 @@ export function wordHint(word: string): string {
     .split(" ")
     .map((part) => [...part].map(() => "_").join(" "))
     .join("   ");
+}
+
+const wordRowsSchema = z.array(z.object({ word: z.string().trim().min(1) }));
+
+export type WordPool = { words: string[]; source: "database" | "fallback" };
+
+export async function loadWordPool(): Promise<WordPool> {
+  try {
+    const { data, error } = await supabase().from("words").select("word");
+    if (error) throw error;
+    const rows = wordRowsSchema.parse(data);
+    const words = [...new Set(rows.map((r) => r.word.toLowerCase()))];
+    if (words.length < 3) throw new Error("Not enough words in the database");
+    return { words, source: "database" };
+  } catch (error) {
+    console.warn("Word list from Supabase unavailable, using fallback list", error);
+    return { words: [...mockWords], source: "fallback" };
+  }
 }
 
 export function pickWordOptions(pool: string[], used: string[], random: () => number = Math.random): string[] {
