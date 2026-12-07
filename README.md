@@ -19,6 +19,29 @@
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
 | `/admin/sim` | Tijdelijke preview van de 3D-sim met de mock-swarm |
 
+### API
+
+| Route | Wat |
+|---|---|
+| `GET /api/swarms` | Alle swarms met hun drones: `{ ok, swarms: [{ id, name, bridge_id, created_at, drones: [{ id, name, type, uri }] }] }` |
+| `POST /api/swarms` | Nieuwe swarm uit een CSV. Body (JSON): `{ name, csv, bridgeId? }`. Antwoord `201 { ok, swarm }`, of een fout met `{ ok: false, message, errors: [{ line, message }] }` (`400` ongeldige aanvraag, `409` naam of adres al in gebruik, `422` fouten in de CSV) |
+
+## CSV-formaat (swarm)
+
+Eén regel = één drone. De eerste regel is altijd de kopregel:
+
+```
+naam,type,adres
+Drone 1,real,radio://0/80/2M/E7E7E7E7E1
+Drone 2,virtual,
+```
+
+- `type` is `real` of `virtual`. Een `real`-drone moet een adres hebben, een `virtual`-drone mag er geen hebben
+- `adres` ziet eruit als `radio://0/80/2M/E7E7E7E7E1`
+- Namen zijn uniek binnen de swarm, adressen uniek over alle swarms
+- Komma of puntkomma als scheidingsteken (Excel), maximaal 200 drones
+- Heeft de swarm echte drones, dan krijgt hij `bridgeId` (standaard `bridge-1`, = `BRIDGE_ID` in `bridge/.env`)
+
 ## Design system
 
 Kleuren, typografie, spacing en componenten staan in [design-system/](design-system/README.md). Lees de README daar voor je UI bouwt.
