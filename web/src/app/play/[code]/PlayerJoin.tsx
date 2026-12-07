@@ -9,11 +9,20 @@ import { SwarmStar } from "@/components/ui/DroneLogo";
 import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { MAX_PLAYERS, getOrCreatePlayerId, isNameTaken, isValidGameCode, normalizePlayerName } from "@/lib/game";
+import { useElapsed } from "@/components/game/useElapsed";
+import {
+  MAX_PLAYERS,
+  ROUND_END_SECONDS,
+  getOrCreatePlayerId,
+  isNameTaken,
+  isValidGameCode,
+  normalizePlayerName,
+} from "@/lib/game";
 import { useChannel } from "@/lib/realtime";
 import { channels, type GameMessage, type Player } from "@/lib/types";
 import { clearJoined, loadJoined, loadPlayerName, saveJoined } from "../playerStorage";
 import type { StrokeChunk } from "@/components/canvas/DrawCanvas";
+import { PlayerGameOver } from "./PlayerGameOver";
 import { PlayerRound } from "./PlayerRound";
 import { applyRoundMessage, type PhoneRound } from "./round";
 
@@ -83,6 +92,9 @@ function PlayerGame({ code }: { code: string }) {
   const gone = known.filter((k) => !players.some((p) => p.id === k.id) && round?.scores.some((s) => s.playerId === k.id));
   const roundPlayers = gone.length > 0 ? [...players, ...gone] : players;
 
+  // After the last round the word and the round's points stay up a few seconds, then the final scores.
+  const finalScreen = useElapsed(round?.gameOver ? round.endedAt : null, ROUND_END_SECONDS * 1000);
+
   const noConnection = useTimedOut(REALTIME_READY && !connected, CONNECT_WAIT_MS);
   const hostMissing = useTimedOut(REALTIME_READY && connected && !hostOnline, HOST_WAIT_MS);
 
@@ -144,6 +156,23 @@ function PlayerGame({ code }: { code: string }) {
   }
 
   const status: RoomStatus = !REALTIME_READY ? "offline" : !connected ? "reconnecting" : hostMissing ? "host_gone" : "live";
+
+  if (round && finalScreen) {
+    return (
+      <PlayerGameOver
+        me={me}
+        players={roundPlayers}
+        scores={round.scores}
+        badge={<RoomBadge status={status} />}
+        waiting={
+          <>
+            <Dots />
+            {status === "host_gone" ? "The big screen is gone. Waiting for it to come back…" : "Waiting for the host…"}
+          </>
+        }
+      />
+    );
+  }
 
   if (round) {
     return (

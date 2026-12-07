@@ -230,7 +230,7 @@ export function PlayerRound({
               meId={me.id}
             >
               <p role="status">
-                {round.gameOver ? "Thanks for playing!" : "The next round starts when the drones are back on standby…"}
+                {round.gameOver ? "The final scores are coming up…" : "The next round starts when the drones are back on standby…"}
               </p>
             </RoundEndCard>
           )

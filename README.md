@@ -15,7 +15,9 @@
 |---|---|
 | `/` | Startpagina |
 | `/play/[code]` | PWA voor spelers (gsm) |
-| `/host/[code]` | Hostscherm (projector) met 3D-zwerm |
+| `/host` | Setup van een nieuwe game. Met `?code=XXXXX` (Change game mode op het eindscherm) blijft de code dezelfde, zodat de spelers in de game blijven |
+| `/host/[code]` | Hostscherm (projector): lobby, rondes en eindscherm (Play again / Change game mode) |
+| `/host/[code]/room` | 3D-zwerm op een tweede scherm, als stand-in voor de echte drones |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
 | `/admin/sim` | Tijdelijke preview van de 3D-sim en de operator-tab met de demo-swarm (`seed.sql`, of de mock-swarm zonder database): mock-tekening laten vliegen, crash simuleren, ronde beëindigen, mock-bridge met telemetrie. Noodstop: spatiebalk of de knop in de operator-tab |
 

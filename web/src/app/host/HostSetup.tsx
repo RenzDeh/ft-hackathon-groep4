@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Panel } from "@/components/ui/Panel";
@@ -18,7 +18,7 @@ import {
   type PlayArea,
 } from "./droneCapacity";
 import { generateGameCode } from "@/lib/game";
-import { loadSetup, saveHostGame, saveSetup, type HostSetup as Setup } from "./setupStorage";
+import { loadReuseCode, loadSetup, saveHostGame, saveSetup, type HostSetup as Setup } from "./setupStorage";
 import { fetchSwarms, type SwarmList, type SwarmOption } from "./swarmOptions";
 
 const STEPS = ["Your name", "Game mode", "Swarm", "Play area", "Rounds"] as const;
@@ -39,6 +39,8 @@ function noopSubscribe() {
 
 export function HostSetup() {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  // Next keeps this page alive between visits: a new ?code= (Change game mode from another game) means a fresh form.
+  const search = useSyncExternalStore(noopSubscribe, () => window.location.search, () => "");
   if (!isClient) {
     return (
       <p role="status" className="text-body-lg text-on-sky-muted">
@@ -46,7 +48,7 @@ export function HostSetup() {
       </p>
     );
   }
-  return <SetupForm initial={loadSetup()} />;
+  return <SetupForm key={search} initial={loadSetup()} reuseCode={loadReuseCode()} />;
 }
 
 function stepError(step: number, setup: Setup, swarm: SwarmOption | null, available: number): string | null {
@@ -67,7 +69,7 @@ function stepError(step: number, setup: Setup, swarm: SwarmOption | null, availa
   }
 }
 
-function SetupForm({ initial }: { initial: Setup }) {
+function SetupForm({ initial, reuseCode }: { initial: Setup; reuseCode: string | null }) {
   const router = useRouter();
   const [setup, setSetup] = useState<Setup>(initial);
   const [step, setStep] = useState(0);
@@ -75,6 +77,9 @@ function SetupForm({ initial }: { initial: Setup }) {
   const [swarmList, setSwarmList] = useState<SwarmList | null>(null);
   const [creating, setCreating] = useState(false);
   const previousStep = useRef(step);
+
+  // Leaving for the lobby hides this page instead of closing it: coming back, the button works again.
+  useLayoutEffect(() => () => setCreating(false), []);
 
   useEffect(() => {
     let active = true;
@@ -129,7 +134,8 @@ function SetupForm({ initial }: { initial: Setup }) {
       chooseTimeSeconds: CHOOSE_TIME_SECONDS,
     });
     const saved: Setup = { ...setup, hostName: setup.hostName.trim(), swarmId: swarm.id };
-    const code = generateGameCode();
+    // Coming from a game (Change game mode): keep its code so the phones stay in the game.
+    const code = reuseCode ?? generateGameCode();
     setCreating(true);
     saveSetup(saved);
     saveHostGame({
@@ -349,14 +355,14 @@ function SetupForm({ initial }: { initial: Setup }) {
               </fieldset>
 
               <div className="lg:hidden">
-                <Ticket setup={setup} swarm={swarm} available={available} />
+                <Ticket setup={setup} swarm={swarm} available={available} reuseCode={reuseCode} />
               </div>
             </div>
           </Step>
         </div>
 
         <aside className="hidden flex-col gap-5 lg:sticky lg:top-8 lg:flex">
-          <Ticket setup={setup} swarm={swarm} available={available} />
+          <Ticket setup={setup} swarm={swarm} available={available} reuseCode={reuseCode} />
           {showErrors && firstInvalid !== -1 && (
             <p role="alert" className="flex items-center gap-2 text-body text-on-sky">
               <StatusBadge tone="danger">Missing</StatusBadge>
@@ -364,7 +370,7 @@ function SetupForm({ initial }: { initial: Setup }) {
             </p>
           )}
           <Button type="submit" variant="primary" size="lg" block disabled={creating}>
-            {creating ? "Creating game…" : "Create game"}
+            {creating ? "Creating game…" : reuseCode ? "Back to the lobby" : "Create game"}
           </Button>
         </aside>
       </div>
@@ -383,7 +389,7 @@ function SetupForm({ initial }: { initial: Setup }) {
           </Button>
         )}
         <Button type="submit" variant="primary" size="lg" className="flex-[2]" disabled={creating}>
-          {step === LAST_STEP ? (creating ? "Creating…" : "Create game") : "Next"}
+          {step === LAST_STEP ? (creating ? "Creating…" : reuseCode ? "Back to the lobby" : "Create game") : "Next"}
         </Button>
       </nav>
     </form>
@@ -603,7 +609,17 @@ function DronesAvailable({ swarm, available }: { swarm: SwarmOption | null; avai
   );
 }
 
-function Ticket({ setup, swarm, available }: { setup: Setup; swarm: SwarmOption | null; available: number }) {
+function Ticket({
+  setup,
+  swarm,
+  available,
+  reuseCode,
+}: {
+  setup: Setup;
+  swarm: SwarmOption | null;
+  available: number;
+  reuseCode: string | null;
+}) {
   const rows: [string, string][] = [
     ["Host", setup.hostName.trim() || "—"],
     ["Mode", MODES.find((mode) => mode.id === setup.mode)?.name ?? "—"],
@@ -623,7 +639,11 @@ function Ticket({ setup, swarm, available }: { setup: Setup; swarm: SwarmOption 
           </div>
         ))}
       </dl>
-      <span className="text-body">You get a fresh game code when you create the game.</span>
+      <span className="text-body">
+        {reuseCode
+          ? `Same game code (${reuseCode}): the players stay in the game.`
+          : "You get a fresh game code when you create the game."}
+      </span>
     </Panel>
   );
 }
