@@ -6,6 +6,8 @@ import { Avatar } from "@/components/ui/PlayerChip";
 import type { Player, Score } from "@/lib/types";
 
 const BUBBLE_MS = 3000;
+/** Past this many players the rows get tighter, so 18 still fit on the projector without scrolling. */
+const DENSE_FROM = 8;
 
 /** Players ranked by score, like skribbl.io. Drawing and guessed are shown with a word, not only a color. */
 export function PlayerList({
@@ -34,9 +36,10 @@ export function PlayerList({
 }) {
   const scoreOf = (id: string) => scores.find((s) => s.playerId === id)?.score ?? 0;
   const ranked = [...players].sort((a, b) => scoreOf(b.id) - scoreOf(a.id));
+  const dense = players.length > DENSE_FROM;
 
   return (
-    <ol aria-label="Players" className={cn("flex flex-col gap-1.5", className)}>
+    <ol aria-label="Players" className={cn("flex flex-col", dense ? "gap-1" : "gap-1.5", className)}>
       {ranked.map((player, i) => {
         const drawing = player.id === drawerId;
         const guessed = guessedIds.includes(player.id);
@@ -44,25 +47,37 @@ export function PlayerList({
           <li
             key={player.id}
             className={cn(
-              "relative flex items-center gap-2 rounded-md border-2 border-ink px-2 py-1.5 text-ink",
+              "relative flex items-center gap-2 rounded-md border-2 border-ink px-2 text-ink",
+              dense ? "py-0.5" : "py-1.5",
               drawing ? "bg-yellow" : guessed ? "bg-lime" : "bg-paper",
             )}
           >
             <span className="w-5 shrink-0 text-center font-display text-[15px] tabular-nums">{i + 1}</span>
             <Avatar
               name={player.name}
-              className={cn("size-8 text-[13px]", large && "lg:size-11 lg:text-[18px]", drawing && "animate-bob")}
+              className={cn(
+                dense ? "size-6! border-[1.5px]! text-[10px]!" : "size-8 text-[13px]",
+                large && (dense ? "lg:size-8! lg:text-[13px]!" : "lg:size-11 lg:text-[18px]"),
+                drawing && "animate-bob",
+              )}
             />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className={cn("truncate text-label", large && "lg:text-[22px] lg:leading-7")}>
-                {player.name}
-                {player.id === meId && <span className="text-ink-muted"> (you)</span>}
+              {/* Long names get cut off, "(you)" and the status words never do. */}
+              <span className={cn("flex min-w-0 text-label", large && (dense ? "lg:text-[19px] lg:leading-6" : "lg:text-[22px] lg:leading-7"))}>
+                <span className="truncate">{player.name}</span>
+                {player.id === meId && <span className="shrink-0 whitespace-pre text-ink-muted"> (you)</span>}
               </span>
-              <span className={cn("text-[13px] font-bold text-ink-muted tabular-nums", large && "lg:text-[17px]")}>
+              <span
+                className={cn(
+                  "truncate font-bold text-ink-muted tabular-nums",
+                  dense ? "text-[12px]" : "text-[13px]",
+                  large && (dense ? "lg:text-[15px]" : "lg:text-[17px]"),
+                )}
+              >
+                {drawing && <span className="font-extrabold uppercase text-ink">Drawing · </span>}
+                {guessed && <span className="font-extrabold uppercase text-ink">Guessed · </span>}
                 {scoreOf(player.id)} pts
                 {gains[player.id] ? <span className="font-extrabold text-ink"> +{gains[player.id]}</span> : null}
-                {drawing && <span className="font-extrabold uppercase text-ink"> · drawing</span>}
-                {guessed && <span className="font-extrabold uppercase text-ink"> · guessed</span>}
               </span>
             </span>
             {bubbles[player.id] && <Bubble key={bubbles[player.id].id} text={bubbles[player.id].text} />}
