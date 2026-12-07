@@ -9,11 +9,21 @@ import { SwarmStar } from "@/components/ui/DroneLogo";
 import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { MAX_PLAYERS, getOrCreatePlayerId, isNameTaken, isValidGameCode, normalizePlayerName } from "@/lib/game";
-import { mockPlayers } from "@/lib/mocks";
+import {
+  MAX_PLAYERS,
+  getOrCreatePlayerId,
+  isNameTaken,
+  isValidGameCode,
+  normalizePlayerName,
+  pickWordOptions,
+  wordHint,
+} from "@/lib/game";
+import { mockPlayers, mockSettings, mockWords } from "@/lib/mocks";
 import { useChannel } from "@/lib/realtime";
 import { channels, type GameMessage, type Player } from "@/lib/types";
 import { clearJoined, loadJoined, loadPlayerName, saveJoined } from "../playerStorage";
+import { PlayerRound } from "./PlayerRound";
+import { applyRoundMessage, type PhoneRound } from "./round";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const NAME_MAX = 20;
@@ -25,6 +35,8 @@ const CONNECT_WAIT_MS = 8000;
 function noopSubscribe() {
   return () => {};
 }
+
+function ignore() {}
 
 export function PlayerJoin({ code }: { code: string }) {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
@@ -52,15 +64,22 @@ function useTimedOut(active: boolean, ms: number) {
 
 function PlayerGame({ code }: { code: string }) {
   const [me, setMe] = useState<Player | null>(() => loadJoined(code));
-  const [started, setStarted] = useState(false);
+  const [round, setRound] = useState<PhoneRound | null>(null);
 
   const onMessage = useCallback((msg: GameMessage) => {
-    if (msg.type === "start_round") setStarted(true);
+    setRound((current) => applyRoundMessage(current, msg));
   }, []);
 
   const { send, connected, players: presence } = useChannel(REALTIME_READY ? channels.game(code) : null, onMessage, {
     presence: me ? { ...me, role: "player" } : null,
   });
+
+  // Private channel: only this phone hears its word options and its own word.
+  useChannel(REALTIME_READY && me ? channels.player(code, me.id) : null, onMessage, {
+    presence: me ? { ...me, role: "player" } : null,
+  });
+  // The drawer's pick goes only to the host, never to the guessers.
+  const { send: sendHost } = useChannel(REALTIME_READY && me ? channels.host(code) : null, ignore);
 
   const hostOnline = !REALTIME_READY || presence.some((p) => p.role === "host");
   const players: Player[] = REALTIME_READY
@@ -75,6 +94,34 @@ function PlayerGame({ code }: { code: string }) {
     if (!REALTIME_READY || !me || !connected || !hostOnline) return;
     send({ type: "player_join", player: me });
   }, [me, connected, hostOnline, send]);
+
+  function pick(word: string) {
+    if (!me) return;
+    const chosen: GameMessage = { type: "word_chosen", drawerId: me.id, word };
+    setRound((current) => applyRoundMessage(current, chosen));
+    if (REALTIME_READY) {
+      sendHost(chosen);
+      return;
+    }
+    const drawEndsAt = Date.now() + mockSettings.drawTimeSeconds * 1000;
+    setRound((current) => applyRoundMessage(current, { type: "word_chosen", drawerId: me.id, hint: wordHint(word), drawEndsAt }));
+  }
+
+  /** Demo mode only: play a mock round where you are the drawer. */
+  function demoRound() {
+    if (!me) return;
+    const chooseEndsAt = Date.now() + mockSettings.chooseTimeSeconds * 1000;
+    setRound(
+      applyRoundMessage(null, {
+        type: "start_round",
+        round: 1,
+        totalRounds: mockSettings.rounds,
+        drawerId: me.id,
+        chooseEndsAt,
+        wordOptions: pickWordOptions(mockWords, []),
+      }),
+    );
+  }
 
   function leave() {
     clearJoined();
@@ -94,14 +141,20 @@ function PlayerGame({ code }: { code: string }) {
     );
   }
 
+  const status: RoomStatus = !REALTIME_READY ? "demo" : !connected ? "reconnecting" : hostMissing ? "host_gone" : "live";
+
+  if (round) {
+    return <PlayerRound round={round} me={me} players={players} badge={<RoomBadge status={status} />} onPick={pick} />;
+  }
+
   return (
     <WaitingRoom
       code={code}
       me={me}
       players={players}
-      started={started}
-      status={!REALTIME_READY ? "demo" : !connected ? "reconnecting" : hostMissing ? "host_gone" : "live"}
+      status={status}
       onLeave={leave}
+      onDemoRound={REALTIME_READY ? undefined : demoRound}
     />
   );
 }
@@ -242,21 +295,20 @@ function WaitingRoom({
   code,
   me,
   players,
-  started,
   status,
   onLeave,
+  onDemoRound,
 }: {
   code: string;
   me: Player;
   players: Player[];
-  started: boolean;
   status: RoomStatus;
   onLeave: () => void;
+  onDemoRound?: () => void;
 }) {
   const others = players.filter((p) => p.id !== me.id);
-  const message = started
-    ? "The game is starting!"
-    : status === "reconnecting"
+  const message =
+    status === "reconnecting"
       ? "Lost the connection. Reconnecting…"
       : status === "host_gone"
         ? "The big screen is gone. Waiting for it to come back…"
@@ -277,6 +329,11 @@ function WaitingRoom({
             <Dots />
             {message}
           </p>
+          {onDemoRound && (
+            <Button variant="cyan" onClick={onDemoRound}>
+              Try a demo round
+            </Button>
+          )}
           <Button variant="ghost" onClick={onLeave} className="text-ink-muted enabled:hover:bg-paper-sunken">
             Leave game
           </Button>
