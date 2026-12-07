@@ -2,10 +2,10 @@
 
 import { useMemo } from "react";
 import { drawingDronesFrom, maxDrawingDrones, stageFor, type Stage } from "@/lib/swarm";
-import type { Drone, PlayArea } from "@/lib/types";
+import type { Drone, GameMode, PlayArea } from "@/lib/types";
 
 /** What a running game says about its stage: from start_round, or the host's Presence before the first round. */
-export type SimRound = { droneCount: number; area?: PlayArea; ceilingHeight?: number | null };
+export type SimRound = { droneCount: number; area?: PlayArea; ceilingHeight?: number | null; mode?: GameMode };
 
 /**
  * The stage of the sim: a running game's own (its play area and drones, from start_round, or before the first
@@ -19,5 +19,9 @@ export function useSimStage(rows: Drone[], round: SimRound | null): Stage {
   const droneCount = round?.droneCount ?? demoCount;
   const area: PlayArea = round ? (round.area ?? "indoor") : demoCount <= maxDrawingDrones("indoor") ? "indoor" : "outdoor";
   const ceilingHeight = round ? round.ceilingHeight : null;
-  return useMemo<Stage>(() => stageFor({ area, ceilingHeight, droneCount }), [area, ceilingHeight, droneCount]);
+  const mode = round?.mode;
+  return useMemo<Stage>(
+    () => stageFor({ area, ceilingHeight, droneCount, mode }),
+    [area, ceilingHeight, droneCount, mode],
+  );
 }
