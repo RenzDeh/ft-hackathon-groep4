@@ -5,3 +5,8 @@ __pycache__/
 bridge/cache/
 .env
 !.env.example
+
+# Next.js and npm output when a command runs in the repo root by mistake (the app lives in web/)
+.next/
+node_modules/
+/package-lock.json

@@ -17,6 +17,7 @@
 | `/play/[code]` | PWA voor spelers (gsm) |
 | `/host/[code]` | Hostscherm (projector) met 3D-zwerm |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
+| `/admin/sim` | Tijdelijke preview van de 3D-sim met de mock-swarm |
 
 ## Design system
 
