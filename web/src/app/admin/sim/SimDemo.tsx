@@ -191,6 +191,7 @@ function Demo({
         link={link}
         drones={drones}
         strokes={strokes}
+        loop={live ? game.round?.mode === "repeat" : false}
         stage={stage}
         turn={live ? game.turn : undefined}
         onLog={log}
