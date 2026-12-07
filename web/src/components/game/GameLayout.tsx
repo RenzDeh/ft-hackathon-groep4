@@ -15,6 +15,7 @@ export function GameLayout({
   players,
   chat,
   footer,
+  overlay,
   projector = false,
 }: {
   topBar: ReactNode;
@@ -23,6 +24,8 @@ export function GameLayout({
   players: ReactNode;
   chat: ReactNode;
   footer?: ReactNode;
+  /** A card over the whole game screen (end of the round), outside the grid. */
+  overlay?: ReactNode;
   /** Host screen: wider side columns on big screens, so names and chat read from the back of the room. */
   projector?: boolean;
 }) {
@@ -33,7 +36,7 @@ export function GameLayout({
     <main
       style={viewport ? { height: viewport.height, transform: `translateY(${viewport.top}px)` } : undefined}
       className={cn(
-        "mx-auto grid h-dvh w-full max-w-[1600px] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-2 overflow-hidden overscroll-none px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-4 lg:px-6 lg:py-6",
+        "mx-auto grid h-dvh w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-2 overflow-hidden overscroll-none px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 lg:grid-cols-[260px_minmax(0,1fr)_320px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-4 lg:px-6 lg:py-6",
         projector && "max-w-none xl:grid-cols-[320px_minmax(0,1fr)_400px] 2xl:grid-cols-[360px_minmax(0,1fr)_460px]",
       )}>
       <div className="lg:col-start-2 lg:row-start-1">{topBar}</div>
@@ -66,6 +69,7 @@ export function GameLayout({
       </div>
 
       {footer && <div className="lg:col-start-2 lg:row-start-3">{footer}</div>}
+      {overlay}
     </main>
   );
 }

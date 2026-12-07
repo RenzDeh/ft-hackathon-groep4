@@ -25,20 +25,19 @@ import {
   tick,
   type Step,
 } from "@/lib/game";
-import { emergencyStop } from "@/lib/drone";
-import { mockPlayers } from "@/lib/mocks";
+import { writeDroneLog } from "@/lib/drone";
 import { useChannel } from "@/lib/realtime";
 import { channels, parseSwarmMessage, type GameMessage, type GameState, type Player, type SwarmMessage } from "@/lib/types";
 import { applyRoundMessage, type PhoneRound } from "../../play/[code]/round";
 import { loadHostGame, type HostGame } from "../setupStorage";
 import { HostRound, type Announcement } from "./HostRound";
 import { PlayerLinks, type SendToPlayer } from "./PlayerLinks";
-import { useHostSwarm } from "./useHostSwarm";
-import { useMockRound } from "./useMockRound";
+import { roomPath, useRoomLink } from "./roomLink";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-const MOCK_JOIN_INTERVAL_MS = 1400;
 const TICK_MS = 500;
+/** The longest the next turn waits for the drones to fly back to standby. */
+const RETURN_TIMEOUT_MS = 30_000;
 
 function noopSubscribe() {
   return () => {};
@@ -87,16 +86,10 @@ function useOrigin() {
 
 function ignore() {}
 
-function useMockPlayers(enabled: boolean) {
-  const [players, setPlayers] = useState<Player[]>([]);
-  useEffect(() => {
-    if (!enabled) return;
-    const timers = mockPlayers.map((player, i) =>
-      setTimeout(() => setPlayers((current) => [...current, player]), (i + 1) * MOCK_JOIN_INTERVAL_MS),
-    );
-    return () => timers.forEach(clearTimeout);
-  }, [enabled]);
-  return players;
+/** localhost only works on this laptop: a QR code to it is useless for phones. */
+function isLocalOnly(origin: string) {
+  const host = new URL(origin).hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 }
 
 function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
@@ -107,16 +100,14 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
   const [onlineIds, setOnlineIds] = useState<string[]>([]);
   const [starting, setStarting] = useState(false);
   const origin = useOrigin();
-  const demoPlayers = useMockPlayers(!REALTIME_READY);
   // The host screen shows what every phone sees (chat, bubbles, points), so it follows its own broadcasts.
   const viewRef = useRef<PhoneRound | null>(null);
   const [view, setView] = useState<PhoneRound | null>(null);
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [stopped, setStopped] = useState(false);
+  const [returnNotice, setReturnNotice] = useState<string | null>(null);
   const wordPoolRef = useRef<string[]>([]);
   const swarmId = hostGame.settings.swarmId;
-  const sim = useHostSwarm(swarmId, REALTIME_READY);
-  const { swarm } = sim;
 
   /** Runs one step of the game logic on the latest state and broadcasts what it says to everyone. */
   const dispatch = useCallback((run: (state: GameState) => Step) => {
@@ -155,16 +146,30 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     });
   }, []);
 
+  // The room page (3D sim on a second screen) flies what the host says; in a real game it stays closed.
+  const flying = game.phase === "drawing" && game.drawingDone;
+  const roomState = useRef({ turn: "", flying: false, strokes: game.strokes });
+  roomState.current = { turn: `${game.round}:${game.drawerId}`, flying, strokes: game.strokes };
+  const room = useRoomLink(code, () => sendRoomState());
+  function sendRoomState() {
+    const { turn, flying, strokes } = roomState.current;
+    room.send({ type: "state", turn, drones: flying ? "flying" : "standby", strokes: flying ? strokes : [] });
+  }
+  const roomRef = useRef(room);
+  useEffect(() => {
+    roomRef.current = room;
+  });
+
   const onMessage = useCallback(
     (msg: GameMessage) => {
       // An emergency stop from elsewhere (operator tab, bridge): land the sim drones too.
       if (msg.type === "emergency_stop") {
-        emergencyStop(swarm, { swarmId }, msg.reason);
+        roomRef.current.send({ type: "emergency_stop", reason: msg.reason ?? "Emergency stop" });
         setStopped(true);
       }
       dispatch((state) => handleMessage(state, msg));
     },
-    [dispatch, swarm, swarmId],
+    [dispatch],
   );
 
   const { send, connected, players: presence } = useChannel(REALTIME_READY ? channels.game(code) : null, onMessage, {
@@ -182,25 +187,48 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     sendAllRef.current = send;
   }, [send]);
 
-  useMockRound(!REALTIME_READY, game, dispatch);
+  // Tell the room whenever the flight plan changes, and again when it (re)opens.
+  const turn = `${game.round}:${game.drawerId}`;
+  useEffect(() => {
+    if (room.open) sendRoomState();
+    // sendRoomState reads the latest state from a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn, flying, room.open]);
 
-  // Next turn after a few seconds on the round-over screen. After an emergency stop the host decides when.
+  // Round over: the word and the points stay up at least a few seconds, and the next turn only starts once every
+  // drone is back on standby (or after a time-out, with a notice). Without the room page (real drones, no
+  // telemetry yet) only the few seconds count. After an emergency stop the host decides when.
   useEffect(() => {
     if (game.phase !== "round_end" || stopped) return;
-    const id = setTimeout(() => dispatch((state) => nextTurn(state, wordPoolRef.current)), ROUND_END_SECONDS * 1000);
-    return () => clearTimeout(id);
-  }, [game.phase, game.round, game.drawerId, stopped, dispatch]);
+    const startedAt = Date.now();
+    const id = setInterval(() => {
+      const away = roomRef.current.progress.away;
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < ROUND_END_SECONDS * 1000 || (away > 0 && elapsed < RETURN_TIMEOUT_MS)) return;
+      clearInterval(id);
+      setReturnNotice(
+        away > 0 ? `Started without ${away} ${away === 1 ? "drone" : "drones"}: not back on standby in time` : null,
+      );
+      dispatch((state) => nextTurn(state, wordPoolRef.current));
+    }, TICK_MS);
+    return () => clearInterval(id);
+  }, [game.phase, turn, stopped, dispatch]);
 
   function stopEverything() {
     const reason = "Emergency stop pressed on the host screen";
-    emergencyStop(swarm, { swarmId, send: REALTIME_READY ? sendSwarm : undefined, log: sim.onLog }, reason);
+    // The bridge lands the real drone, the room page lands the sim drones.
+    if (REALTIME_READY) {
+      sendSwarm({ type: "emergency_stop", swarmId, reason });
+      writeDroneLog({ swarm_id: swarmId, drone_id: null, level: "error", type: "emergency_stop", message: reason });
+    }
+    room.send({ type: "emergency_stop", reason });
     setStopped(true);
     dispatch((state) => handleMessage(state, { type: "emergency_stop", swarmId, reason }));
   }
 
   function continueAfterStop() {
     // Fresh drones on their standby spots: the stopped ones landed wherever they were.
-    sim.reset();
+    room.send({ type: "reset" });
     setStopped(false);
     dispatch((state) => nextTurn(state, wordPoolRef.current));
   }
@@ -245,13 +273,13 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
     return () => clearInterval(id);
   }, [inTurn, dispatch]);
 
-  const players: Player[] = REALTIME_READY
-    ? presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }))
-    : demoPlayers;
+  // Only real phones join: without Supabase nobody can, and the lobby says so.
+  const players: Player[] = presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }));
   const missing = Math.max(0, MIN_PLAYERS - players.length);
   const full = players.length >= MAX_PLAYERS;
   const url = origin ? joinUrl(code, origin) : joinPath(code);
-  const shortUrl = origin ? `${new URL(origin).host}/play` : "/play";
+  // The join form is on the home page; /play on its own does not exist.
+  const shortUrl = origin ? new URL(origin).host : "this site";
 
   async function start() {
     if (missing > 0 || starting) return;
@@ -274,10 +302,9 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
           game={game}
           view={view}
           announcement={announcement}
-          drones={sim.drones}
-          swarm={swarm}
-          onLog={sim.onLog}
+          room={{ open: room.open, progress: room.progress, href: roomPath(code) }}
           stopped={stopped}
+          returnNotice={returnNotice}
           onEmergencyStop={stopEverything}
           onContinue={continueAfterStop}
           badge={<ConnectionBadge connected={connected} />}
@@ -307,6 +334,12 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
             Go to <span className="font-display text-heading-3 tracking-[0.02em]">{shortUrl}</span> and enter
           </p>
           <CodeTiles code={code} />
+          {origin && isLocalOnly(origin) && (
+            <p role="alert" className="rounded-md border-3 border-ink bg-warning px-3 py-2 text-left text-label text-ink">
+              Phones can&apos;t reach <b>{new URL(origin).host}</b>. Open this screen through the laptop&apos;s network
+              address instead (the &quot;Network&quot; URL that <code>npm run dev</code> prints).
+            </p>
+          )}
           <div className="flex w-full items-center gap-4">
             <span className="h-[3px] flex-1 rounded-pill bg-paper-sunken" />
             <span className="text-caption uppercase text-ink-muted">or scan</span>
@@ -364,7 +397,13 @@ function Lobby({ code, hostGame }: { code: string; hostGame: HostGame }) {
                     />
                   ))}
                 </span>
-                <span className="text-label">{players.length === 0 ? "Waiting for players" : "Who's next?"}</span>
+                <span className="text-label">
+                  {!REALTIME_READY
+                    ? "No connection: phones can't join (Supabase is not set up)"
+                    : players.length === 0
+                      ? "Waiting for players"
+                      : "Who's next?"}
+                </span>
               </li>
             )}
           </ul>
@@ -414,7 +453,7 @@ function StartButton({ missing, starting, onStart }: { missing: number; starting
 }
 
 function ConnectionBadge({ connected }: { connected: boolean }) {
-  if (!REALTIME_READY) return <StatusBadge tone="warning">Demo mode</StatusBadge>;
+  if (!REALTIME_READY) return <StatusBadge tone="danger">No connection</StatusBadge>;
   return connected ? <StatusBadge tone="success">Live</StatusBadge> : <StatusBadge>Connecting…</StatusBadge>;
 }
 

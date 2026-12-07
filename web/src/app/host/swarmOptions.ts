@@ -17,7 +17,7 @@ export type SwarmList = {
 };
 
 const swarmRowSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   drones: z.array(z.object({ type: droneTypeSchema })),
 });

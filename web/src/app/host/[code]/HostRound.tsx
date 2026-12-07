@@ -1,51 +1,38 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ReadOnlyCanvas } from "@/components/canvas/ReadOnlyCanvas";
+import { useEffect, useState, type ReactNode } from "react";
 import { Chat, type ChatLine } from "@/components/game/Chat";
 import { GameLayout } from "@/components/game/GameLayout";
-import { GameTopBar, WordHint } from "@/components/game/GameTopBar";
+import { GameTopBar } from "@/components/game/GameTopBar";
 import { PlayerList } from "@/components/game/PlayerList";
-import { SwarmSim } from "@/components/sim/SwarmSim";
+import { RoundEndCard } from "@/components/game/RoundEndCard";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Avatar } from "@/components/ui/PlayerChip";
-import type { DroneLogInput, SwarmDrone } from "@/lib/drone";
-import { wordHint } from "@/lib/game";
-import type { Drone, GameState, Stroke } from "@/lib/types";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { guesserIds, wordHint } from "@/lib/game";
+import type { GameState } from "@/lib/types";
 import type { PhoneRound } from "../../play/[code]/round";
-import { useDroneProgress } from "./useHostSwarm";
+import type { RoomProgress } from "./roomLink";
 
-const NO_STROKES: Stroke[] = [];
 const ANNOUNCE_MS = 3000;
-const WIDE = "(min-width: 1024px)";
-
-function subscribeWide(onChange: () => void) {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-/** Big screen (lg and up): room for the sim's toolbar with the drone counts. */
-function useWide() {
-  return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
-}
 
 export type Announcement = { id: string; playerId: string; points: number };
 
+export type RoomInfo = { open: boolean; progress: RoomProgress; href: string };
+
 /**
- * The projector view of a turn: players left, the 3D sim big in the middle, chat right; round, drawer,
- * hint and timer on top; drone status and the emergency stop under the sim. The word itself never shows
- * while the round runs (the whole room looks at this screen), only once the round is over.
+ * The host screen during a turn. The drawing itself is never on it: the room reads it from the drones (the
+ * real ones, or the 3D sim on the room page as a stand-in). Players left, chat right, and in the middle, big
+ * enough for the back of the room: who draws, the hint, the timer and what the drones are doing.
  */
 export function HostRound({
   game,
   view,
   announcement,
-  drones,
-  swarm,
-  onLog,
+  room,
   stopped,
+  returnNotice,
   onEmergencyStop,
   onContinue,
   badge,
@@ -54,23 +41,20 @@ export function HostRound({
   /** What the phones were told this turn: chat lines, bubbles and points (built from the host's broadcasts). */
   view: PhoneRound | null;
   announcement: Announcement | null;
-  drones: Drone[] | null;
-  swarm: SwarmDrone[];
-  onLog?: (entry: DroneLogInput) => void;
+  /** The room page with the 3D sim, if it is open. */
+  room: RoomInfo;
   stopped: boolean;
+  /** The last round started before every drone was back. */
+  returnNotice: string | null;
   onEmergencyStop: () => void;
   onContinue: () => void;
   badge: ReactNode;
 }) {
   const nameOf = (id: string | null | undefined) => game.players.find((p) => p.id === id)?.name ?? "Someone";
   const drawerName = nameOf(game.drawerId);
-  const turn = `${game.round}:${game.drawerId}`;
-  const flying = game.phase === "drawing" && game.drawingDone && !stopped;
-  const progress = useDroneProgress(swarm, flying, turn);
-  // Only the finished drawing goes to the drones (mode 1); the same array as long as the drawing stays done.
-  const simStrokes = flying ? game.strokes : NO_STROKES;
   const over = game.phase === "round_end" || game.phase === "game_over";
-  const wide = useWide();
+  const flying = game.phase === "drawing" && game.drawingDone && !stopped;
+  const { progress } = room;
 
   const timer =
     game.phase === "choosing_word" && game.chooseEndsAt !== null
@@ -79,40 +63,58 @@ export function HostRound({
         ? { endsAt: game.drawEndsAt, totalSeconds: game.settings.drawTimeSeconds }
         : null;
 
-  const center =
-    game.phase === "choosing_word" ? (
-      <span className="font-display text-heading-3 lg:text-heading-2">{drawerName} is choosing a word…</span>
-    ) : game.phase === "drawing" ? (
-      <span className="flex flex-col items-center">
-        <span className="text-label text-ink-muted lg:text-body-lg">{drawerName} is drawing</span>
-        {game.word && <WordHint hint={wordHint(game.word)} />}
-      </span>
-    ) : (
-      <span className="font-display text-heading-3 lg:text-heading-2">
-        {stopped ? "Emergency stop" : game.phase === "game_over" ? "Game over!" : "Round over"}
-      </span>
-    );
+  const headline =
+    game.phase === "choosing_word"
+      ? `${drawerName} is choosing a word…`
+      : game.phase === "drawing"
+        ? `${drawerName} is drawing`
+        : stopped
+          ? "Emergency stop"
+          : game.phase === "game_over"
+            ? "Game over!"
+            : "Round over";
 
+  // Counts only come from the room page (sim); real drones send no telemetry to the host yet.
   const droneStatus = stopped
     ? "Emergency stop: every drone landed"
     : game.phase === "choosing_word"
-      ? "Drones on standby"
+      ? (returnNotice ?? "Drones on standby")
       : game.phase === "drawing" && !game.drawingDone
-        ? "Drawing…"
-        : flying && progress.held === 0
-          ? "Drones are taking off…"
-          : flying && progress.arrived < progress.held
-            ? `Drones are flying into position (${progress.arrived}/${progress.held})`
-            : flying
-              ? "Drawing complete"
-              : "Drones are flying back to standby";
+        ? "Drawing… the drones take off when it's done"
+        : flying && !room.open
+          ? "The drones are flying the drawing. Look up!"
+          : flying && progress.held === 0
+            ? "Drones are taking off…"
+            : flying && progress.arrived < progress.held
+              ? `Drones are flying into position (${progress.arrived}/${progress.held})`
+              : flying
+                ? "Drawing complete. Look up!"
+                : progress.away > 0
+                  ? `Drones returning to standby… (${progress.returning - progress.away}/${progress.returning})`
+                  : game.phase === "round_end"
+                    ? room.open
+                      ? "Every drone is on standby, the next round starts soon"
+                      : "Drones returning to standby…"
+                    : "Drones on standby";
+
+  // Progress bar while the drones fly into position; text above says the same in words.
+  const share = flying && room.open ? (progress.held > 0 ? progress.arrived / progress.held : 0) : null;
 
   const lines: ChatLine[] = (view?.feed ?? []).map(({ playerId, ...line }) => ({
     ...line,
     name: playerId ? nameOf(playerId) : undefined,
   }));
 
-  const winner = game.phase === "game_over" ? topPlayer(game) : null;
+  const stopButton = (
+    <Button variant="danger" onClick={onEmergencyStop} className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]">
+      Emergency stop
+    </Button>
+  );
+  const continueButton = (
+    <Button variant="primary" onClick={onContinue} className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]">
+      Next round
+    </Button>
+  );
 
   return (
     <GameLayout
@@ -122,53 +124,55 @@ export function HostRound({
           round={game.round}
           totalRounds={game.settings.rounds}
           timer={timer}
-          center={center}
+          center={<span className="font-display text-heading-3">{game.phase === "drawing" ? "Look up at the drones!" : headline}</span>}
           badge={<span className="hidden sm:contents">{badge}</span>}
         />
       }
       canvas={
-        <div className="relative aspect-[4/3] w-full overflow-hidden lg:aspect-auto lg:h-full rounded-lg border-3 border-ink bg-paper shadow-chunky">
-          {drones ? (
-            <SwarmSim drones={drones} swarm={swarm} strokes={simStrokes} onLog={onLog} variant="host" menu={wide} interactive />
-          ) : (
-            <p role="status" className="grid h-full place-items-center text-body-lg text-ink-muted">
-              Loading the swarm…
+        <section
+          aria-label="Turn"
+          className="relative flex w-full flex-col items-center justify-center gap-4 rounded-lg border-3 border-ink bg-paper px-4 py-6 text-center text-ink shadow-chunky sm:gap-6 lg:h-full lg:py-10"
+        >
+          {game.drawerId && (
+            <Avatar name={drawerName} className="size-20 animate-bob text-[32px] lg:size-32 lg:text-[52px]" />
+          )}
+          <h1 className="font-display text-heading-2 lg:text-display-lg">{headline}</h1>
+
+          {game.phase === "drawing" && game.word && (
+            <p className="max-w-full rounded-md border-3 border-ink bg-paper-sunken px-4 py-2 lg:px-6">
+              <span className="sr-only">{game.word.length} letters</span>
+              <span
+                aria-hidden
+                className="font-display text-[clamp(24px,3.6vw,72px)] leading-tight tracking-[0.12em] whitespace-pre"
+              >
+                {wordHint(game.word)}
+              </span>
             </p>
           )}
 
-          {/* The phone drawing, small in the corner, so the room sees the lines before the drones fly them. */}
-          {game.phase === "drawing" && game.strokes.length > 0 && (
-            <div className="pointer-events-none absolute right-2 bottom-2 w-[22%] min-w-20 max-w-64 rounded-md bg-paper p-1 shadow-chunky-sm">
-              <ReadOnlyCanvas strokes={game.strokes} label={`${drawerName}'s drawing`} />
-              <span className="mt-0.5 hidden text-center text-caption uppercase text-ink-muted sm:block">
-                {game.drawingDone ? "Finished drawing" : "Live drawing"}
-              </span>
-            </div>
+          {game.phase === "drawing" && (
+            <p className="text-body-lg tabular-nums">
+              {game.correctGuessers.length} of {guesserIds(game).length} guessed it
+            </p>
           )}
 
-          {game.phase === "choosing_word" && (
-            <Notice avatar={drawerName}>{drawerName} is choosing a word…</Notice>
-          )}
-          {over && (
-            <Notice avatar={winner?.name ?? drawerName}>
-              {winner ? (
-                <>
-                  {winner.name} wins with {winner.score} pts!
-                </>
-              ) : stopped ? (
-                "Round stopped, the drones landed"
-              ) : (
-                <>
-                  The word was <span className="capitalize">{game.word || "a secret"}</span>
-                </>
-              )}
-            </Notice>
+          {share !== null && (
+            <div
+              role="progressbar"
+              aria-label="Drones in position"
+              aria-valuemin={0}
+              aria-valuemax={progress.held}
+              aria-valuenow={progress.arrived}
+              className="h-5 w-full max-w-xl overflow-hidden rounded-pill border-3 border-ink bg-paper-sunken"
+            >
+              <div className="h-full bg-lime transition-[width] duration-500" style={{ width: `${Math.round(share * 100)}%` }} />
+            </div>
           )}
 
           {announcement && game.phase === "drawing" && (
             <Announce key={announcement.id} name={nameOf(announcement.playerId)} points={announcement.points} />
           )}
-        </div>
+        </section>
       }
       players={
         <PlayerList
@@ -187,50 +191,67 @@ export function HostRound({
           <p role="status" aria-live="polite" className="min-w-0 flex-1 text-label leading-tight lg:text-body-lg lg:leading-tight">
             {droneStatus}
           </p>
-          {stopped ? (
-            game.phase === "round_end" && (
-              <Button variant="primary" onClick={onContinue} className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]">
-                Next round
-              </Button>
-            )
-          ) : (
-            game.phase !== "game_over" && (
-              <Button
-                variant="danger"
-                onClick={onEmergencyStop}
-                className="shrink-0 px-4 text-[16px] sm:px-6 sm:text-[18px]"
-              >
-                Emergency stop
-              </Button>
-            )
-          )}
+          <RoomLink room={room} />
+          {stopped ? game.phase === "round_end" && continueButton : !over && stopButton}
         </div>
+      }
+      overlay={
+        over && (
+          <RoundEndCard
+            word={game.word}
+            reason={view?.endReason ?? null}
+            gameOver={game.phase === "game_over"}
+            round={game.round}
+            totalRounds={game.settings.rounds}
+            players={game.players}
+            scores={game.scores}
+            startScores={view?.startScores ?? []}
+            drawerId={game.drawerId}
+            nextDrawerId={upNext(game)}
+            large
+          >
+            {/* The card covers the footer, so the drone status and the emergency stop move into it. */}
+            <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+              <p role="status" aria-live="polite">
+                {droneStatus}
+              </p>
+              {stopped ? game.phase === "round_end" && continueButton : progress.away > 0 && stopButton}
+            </div>
+          </RoundEndCard>
+        )
       }
     />
   );
 }
 
-function topPlayer(game: GameState) {
-  const best = [...game.scores].sort((a, b) => b.score - a.score)[0];
-  const player = best && game.players.find((p) => p.id === best.playerId);
-  return player ? { name: player.name, score: best.score } : null;
+/** The drawer after this turn, the same pick as `nextTurn`; null once the game is over. */
+function upNext(game: GameState): string | null {
+  if (game.phase !== "round_end" || game.drawerOrder.length < 2) return null;
+  const index = game.drawerOrder.indexOf(game.drawerId ?? "");
+  return game.drawerOrder[(index + 1) % game.drawerOrder.length] ?? null;
 }
 
-function Notice({ avatar, children }: { avatar: string; children: ReactNode }) {
+/** Opens the 3D sim in its own window: the stand-in for the real room, for a second screen. */
+function RoomLink({ room }: { room: RoomInfo }) {
+  if (room.open) {
+    return (
+      <span className="hidden sm:block">
+        <StatusBadge tone="success">3D room open</StatusBadge>
+      </span>
+    );
+  }
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center p-4">
-      <p
-        role="status"
-        className="flex animate-pop-in items-center gap-3 rounded-lg border-3 border-ink bg-paper px-4 py-3 font-display text-heading-3 text-ink shadow-chunky lg:px-6 lg:text-heading-1"
-      >
-        <Avatar name={avatar} className="animate-bob lg:size-16 lg:text-[26px]" />
-        <span>{children}</span>
-      </p>
-    </div>
+    <a
+      href={room.href}
+      target="dronedraw-room"
+      className="hidden shrink-0 text-label underline underline-offset-4 hover:text-ink-muted sm:inline"
+    >
+      Open the 3D room
+    </a>
   );
 }
 
-/** "Abdullah guessed it! +320" over the sim for a few seconds. Never says the word. */
+/** "Abdullah guessed it! +320" for a few seconds. Never says the word. */
 function Announce({ name, points }: { name: string; points: number }) {
   const [visible, setVisible] = useState(true);
   useEffect(() => {

@@ -9,17 +9,7 @@ import { SwarmStar } from "@/components/ui/DroneLogo";
 import { Panel } from "@/components/ui/Panel";
 import { Avatar } from "@/components/ui/PlayerChip";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import {
-  MAX_PLAYERS,
-  checkGuess,
-  getOrCreatePlayerId,
-  isNameTaken,
-  isValidGameCode,
-  normalizePlayerName,
-  pickWordOptions,
-  wordHint,
-} from "@/lib/game";
-import { mockPlayers, mockSettings, mockStrokes, mockWords } from "@/lib/mocks";
+import { MAX_PLAYERS, getOrCreatePlayerId, isNameTaken, isValidGameCode, normalizePlayerName } from "@/lib/game";
 import { useChannel } from "@/lib/realtime";
 import { channels, type GameMessage, type Player } from "@/lib/types";
 import { clearJoined, loadJoined, loadPlayerName, saveJoined } from "../playerStorage";
@@ -29,8 +19,6 @@ import { applyRoundMessage, type PhoneRound } from "./round";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const NAME_MAX = 20;
-/** The word behind `mockStrokes` in "Watch a demo drawing". */
-const DEMO_WORD = "house";
 /** How long we wait for the host screen to show up in the channel before saying the game doesn't exist. */
 const HOST_WAIT_MS = 5000;
 /** How long we try to connect before saying there is no connection. */
@@ -86,9 +74,14 @@ function PlayerGame({ code }: { code: string }) {
   const { send: sendHost } = useChannel(REALTIME_READY && me ? channels.host(code) : null, ignore);
 
   const hostOnline = !REALTIME_READY || presence.some((p) => p.role === "host");
-  const players: Player[] = REALTIME_READY
-    ? presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }))
-    : [...mockPlayers.filter((p) => p.name.toLowerCase() !== me?.name.toLowerCase()), ...(me ? [me] : [])];
+  const players: Player[] = presence.filter((p) => p.role === "player").map(({ id, name }) => ({ id, name }));
+
+  // Names of everyone seen in this game, so a player who drops out of Presence keeps their name and score.
+  const [known, setKnown] = useState<Player[]>([]);
+  const fresh = players.filter((p) => !known.some((k) => k.id === p.id && k.name === p.name));
+  if (fresh.length > 0) setKnown([...known.filter((k) => !fresh.some((f) => f.id === k.id)), ...fresh]);
+  const gone = known.filter((k) => !players.some((p) => p.id === k.id) && round?.scores.some((s) => s.playerId === k.id));
+  const roundPlayers = gone.length > 0 ? [...players, ...gone] : players;
 
   const noConnection = useTimedOut(REALTIME_READY && !connected, CONNECT_WAIT_MS);
   const hostMissing = useTimedOut(REALTIME_READY && connected && !hostOnline, HOST_WAIT_MS);
@@ -103,12 +96,7 @@ function PlayerGame({ code }: { code: string }) {
     if (!me) return;
     const chosen: GameMessage = { type: "word_chosen", drawerId: me.id, word };
     setRound((current) => applyRoundMessage(current, chosen));
-    if (REALTIME_READY) {
-      sendHost(chosen);
-      return;
-    }
-    const drawEndsAt = Date.now() + mockSettings.drawTimeSeconds * 1000;
-    setRound((current) => applyRoundMessage(current, { type: "word_chosen", drawerId: me.id, hint: wordHint(word), drawEndsAt }));
+    sendHost(chosen);
   }
 
   const sendStroke = useCallback(
@@ -131,63 +119,11 @@ function PlayerGame({ code }: { code: string }) {
   const sendGuess = useCallback(
     (text: string) => {
       if (!me) return;
-      if (REALTIME_READY) {
-        // To the host only: a raw guess may be the word, so it never goes to the other phones.
-        sendHost({ type: "guess", playerId: me.id, text });
-        return;
-      }
-      // Demo: the mock drawing is a house.
-      const verdict = checkGuess(text, DEMO_WORD);
-      setRound((current) => {
-        if (!current) return current;
-        if (verdict === "correct") {
-          const scores = [...current.scores.filter((s) => s.playerId !== me.id), { playerId: me.id, score: 320 }];
-          return applyRoundMessage(current, { type: "correct_guess", playerId: me.id, points: 320, scores });
-        }
-        const echoed = applyRoundMessage(current, { type: "guess", playerId: me.id, text, verdict: "wrong" });
-        return verdict === "close"
-          ? applyRoundMessage(echoed, { type: "guess", playerId: me.id, text, verdict: "close" })
-          : echoed;
-      });
+      // To the host only: a raw guess may be the word, so it never goes to the other phones.
+      sendHost({ type: "guess", playerId: me.id, text });
     },
     [me, sendHost],
   );
-
-  /** Demo mode only: watch a mock drawing as a guesser. */
-  function demoWatch() {
-    const drawer = mockPlayers[1];
-    const now = Date.now();
-    const messages: GameMessage[] = [
-      { type: "start_round", round: 1, totalRounds: mockSettings.rounds, drawerId: drawer.id, chooseEndsAt: now, droneCount: mockSettings.droneCount },
-      { type: "word_chosen", drawerId: drawer.id, hint: wordHint(DEMO_WORD), drawEndsAt: now + mockSettings.drawTimeSeconds * 1000 },
-      ...mockStrokes.map((stroke): GameMessage => ({
-        type: "stroke",
-        drawerId: drawer.id,
-        strokeId: stroke.id,
-        color: stroke.color,
-        points: stroke.points,
-        done: true,
-      })),
-    ];
-    setRound(messages.reduce<PhoneRound | null>((current, msg) => applyRoundMessage(current, msg, now), null));
-  }
-
-  /** Demo mode only: play a mock round where you are the drawer. */
-  function demoRound() {
-    if (!me) return;
-    const chooseEndsAt = Date.now() + mockSettings.chooseTimeSeconds * 1000;
-    setRound(
-      applyRoundMessage(null, {
-        type: "start_round",
-        round: 1,
-        totalRounds: mockSettings.rounds,
-        drawerId: me.id,
-        chooseEndsAt,
-        wordOptions: pickWordOptions(mockWords, []),
-        droneCount: mockSettings.droneCount,
-      }),
-    );
-  }
 
   function leave() {
     clearJoined();
@@ -201,20 +137,20 @@ function PlayerGame({ code }: { code: string }) {
       <NameForm
         code={code}
         players={players}
-        ready={!REALTIME_READY || (connected && hostOnline)}
+        ready={REALTIME_READY && connected && hostOnline}
         onJoin={(name) => setMe(saveJoined(code, name))}
       />
     );
   }
 
-  const status: RoomStatus = !REALTIME_READY ? "demo" : !connected ? "reconnecting" : hostMissing ? "host_gone" : "live";
+  const status: RoomStatus = !REALTIME_READY ? "offline" : !connected ? "reconnecting" : hostMissing ? "host_gone" : "live";
 
   if (round) {
     return (
       <PlayerRound
         round={round}
         me={me}
-        players={players}
+        players={roundPlayers}
         badge={<RoomBadge status={status} />}
         onPick={pick}
         onStroke={sendStroke}
@@ -231,8 +167,6 @@ function PlayerGame({ code }: { code: string }) {
       players={players}
       status={status}
       onLeave={leave}
-      onDemoRound={REALTIME_READY ? undefined : demoRound}
-      onDemoWatch={REALTIME_READY ? undefined : demoWatch}
     />
   );
 }
@@ -297,7 +231,7 @@ function NameForm({
   }
 
   const badge = !REALTIME_READY ? (
-    <StatusBadge tone="warning">Demo mode</StatusBadge>
+    <StatusBadge tone="danger">No connection</StatusBadge>
   ) : ready ? (
     <StatusBadge tone="success">Game found</StatusBadge>
   ) : (
@@ -360,13 +294,18 @@ function NameForm({
   );
 }
 
-type RoomStatus = "live" | "demo" | "reconnecting" | "host_gone";
+type RoomStatus = "live" | "offline" | "reconnecting" | "host_gone";
 
 function RoomBadge({ status }: { status: RoomStatus }) {
-  if (status === "demo") return <StatusBadge tone="warning">Demo mode</StatusBadge>;
+  if (status === "offline") return <StatusBadge tone="danger">No connection</StatusBadge>;
   if (status === "reconnecting") return <StatusBadge tone="warning">Reconnecting…</StatusBadge>;
   if (status === "host_gone") return <StatusBadge tone="warning">No host</StatusBadge>;
-  return <StatusBadge tone="success">Connected</StatusBadge>;
+  // The normal state: on a phone the top bar needs the room for the hint; problems above always show.
+  return (
+    <span className="hidden sm:block">
+      <StatusBadge tone="success">Connected</StatusBadge>
+    </span>
+  );
 }
 
 function WaitingRoom({
@@ -375,16 +314,12 @@ function WaitingRoom({
   players,
   status,
   onLeave,
-  onDemoRound,
-  onDemoWatch,
 }: {
   code: string;
   me: Player;
   players: Player[];
   status: RoomStatus;
   onLeave: () => void;
-  onDemoRound?: () => void;
-  onDemoWatch?: () => void;
 }) {
   const others = players.filter((p) => p.id !== me.id);
   const message =
@@ -409,12 +344,6 @@ function WaitingRoom({
             <Dots />
             {message}
           </p>
-          {onDemoRound && (
-            <Button variant="cyan" onClick={onDemoRound}>
-              Try a demo round
-            </Button>
-          )}
-          {onDemoWatch && <Button onClick={onDemoWatch}>Watch a demo drawing</Button>}
           <Button variant="ghost" onClick={onLeave} className="text-ink-muted enabled:hover:bg-paper-sunken">
             Leave game
           </Button>

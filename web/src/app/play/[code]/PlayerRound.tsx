@@ -5,12 +5,12 @@ import { ColorPicker } from "@/components/canvas/ColorPicker";
 import { DEFAULT_COLOR } from "@/components/canvas/draw";
 import { DrawCanvas, type DrawCanvasHandle, type StrokeChunk } from "@/components/canvas/DrawCanvas";
 import { InkBar } from "@/components/canvas/InkBar";
-import { ReadOnlyCanvas } from "@/components/canvas/ReadOnlyCanvas";
 import { Chat, type ChatLine } from "@/components/game/Chat";
 import { GameLayout } from "@/components/game/GameLayout";
 import { GameTopBar, WordHint } from "@/components/game/GameTopBar";
 import { GuessInput } from "@/components/game/GuessInput";
 import { PlayerList } from "@/components/game/PlayerList";
+import { RoundEndCard } from "@/components/game/RoundEndCard";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Panel } from "@/components/ui/Panel";
@@ -18,7 +18,7 @@ import { Avatar } from "@/components/ui/PlayerChip";
 import { Timer } from "@/components/ui/Timer";
 import { maxInkLength } from "@/lib/resample";
 import type { GameMessage, Player } from "@/lib/types";
-import type { PhoneRound } from "./round";
+import { nextDrawerId, type PhoneRound } from "./round";
 
 const WORD_BUTTONS = ["primary", "cyan", "pink"] as const;
 
@@ -163,16 +163,16 @@ export function PlayerRound({
               label={round.drawingDone ? "Your finished drawing" : "Draw here"}
             />
           ) : (
-            <ReadOnlyCanvas strokes={round.strokes} label={`${drawerName}'s drawing`}>
-              {round.phase === "choosing" && !drawing && (
-                <CanvasNotice avatar={drawerName}>{drawerName} is choosing a word…</CanvasNotice>
-              )}
-              {round.phase === "round_end" && (
-                <CanvasNotice avatar={nameOf(round.drawerId)}>
-                  The word was <span className="capitalize">{round.endWord || "a secret"}</span>
-                </CanvasNotice>
-              )}
-            </ReadOnlyCanvas>
+            // Guessers read the drawing from the drones (or the 3D room), never from their phone.
+            <LookUp avatar={nameOf(round.drawerId)}>
+              {round.phase === "choosing"
+                ? `${drawerName} is choosing a word…`
+                : round.phase === "round_end"
+                  ? "Round over"
+                  : round.drawingDone
+                    ? "Look up! The drones are drawing it"
+                    : `${drawerName} is drawing… get ready to look up!`}
+            </LookUp>
           )
         }
         tools={
@@ -214,6 +214,27 @@ export function PlayerRound({
           </Chat>
         }
         footer={<div className="lg:hidden">{guessArea}</div>}
+        overlay={
+          round.phase === "round_end" && (
+            <RoundEndCard
+              word={round.endWord || null}
+              reason={round.endReason}
+              gameOver={round.gameOver}
+              round={round.round}
+              totalRounds={round.totalRounds}
+              players={everyone}
+              scores={round.scores}
+              startScores={round.startScores}
+              drawerId={round.drawerId}
+              nextDrawerId={nextDrawerId(round)}
+              meId={me.id}
+            >
+              <p role="status">
+                {round.gameOver ? "Thanks for playing!" : "The next round starts when the drones are back on standby…"}
+              </p>
+            </RoundEndCard>
+          )
+        }
       />
 
       {round.phase === "choosing" && drawing && <WordPicker round={round} onPick={onPick} />}
@@ -249,14 +270,12 @@ function ConfirmClear({ onClear, onCancel }: { onClear: () => void; onCancel: ()
   );
 }
 
-function CanvasNotice({ avatar, children }: { avatar: string; children: ReactNode }) {
+/** Takes the canvas's place for guessers: same size, so the layout doesn't jump between drawer and guesser. */
+function LookUp({ avatar, children }: { avatar: string; children: ReactNode }) {
   return (
-    <div className="absolute inset-0 grid place-items-center p-4">
-      <p
-        role="status"
-        className="flex animate-pop-in items-center gap-3 rounded-lg border-3 border-ink bg-paper px-4 py-3 font-display text-heading-3 text-ink shadow-chunky"
-      >
-        <Avatar name={avatar} className="animate-bob" />
+    <div className="grid aspect-[4/3] w-full place-items-center rounded-lg border-3 border-ink bg-paper p-4 text-ink shadow-chunky">
+      <p role="status" className="flex animate-pop-in flex-col items-center gap-3 text-center font-display text-heading-3 sm:text-heading-2">
+        <Avatar name={avatar} className="size-16 animate-bob text-[24px] sm:size-20 sm:text-[30px]" />
         <span>{children}</span>
       </p>
     </div>

@@ -5,7 +5,7 @@ import { CEILING_MAX, CEILING_MIN } from "./droneCapacity";
 export const hostSetupSchema = z.object({
   hostName: z.string().trim().min(1).max(20),
   mode: gameModeSchema,
-  swarmId: z.string().uuid().nullable(),
+  swarmId: z.guid().nullable(),
   area: z.enum(["indoor", "outdoor"]),
   ceilingHeight: z.number().min(CEILING_MIN).max(CEILING_MAX),
   rounds: z.number().int().min(1).max(10),
