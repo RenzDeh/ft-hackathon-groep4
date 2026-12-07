@@ -41,10 +41,13 @@ export function DrawCanvas({
   disabled = false,
   className,
   label = "Drawing canvas",
+  initialStrokes,
   ref,
 }: {
   color: string;
   onStroke: (chunk: StrokeChunk) => void;
+  /** Strokes already drawn this turn (the drawer's phone was reloaded); only read when the canvas mounts. */
+  initialStrokes?: Stroke[];
   maxInk?: number;
   onInkChange?: (used: number) => void;
   disabled?: boolean;
@@ -53,7 +56,7 @@ export function DrawCanvas({
   ref?: Ref<DrawCanvasHandle>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const strokesRef = useRef<Stroke[]>([]);
+  const strokesRef = useRef<Stroke[]>(initialStrokes ?? []);
   const activeRef = useRef<Active | null>(null);
   const usedRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -97,6 +100,13 @@ export function DrawCanvas({
   }, []);
 
   useEffect(() => stopTimer, [stopTimer]);
+
+  // Restored strokes count as ink already used.
+  useEffect(() => {
+    if (strokesRef.current.length === 0) return;
+    usedRef.current = totalLength(strokesRef.current);
+    onInkRef.current?.(usedRef.current);
+  }, []);
 
   useImperativeHandle(
     ref,

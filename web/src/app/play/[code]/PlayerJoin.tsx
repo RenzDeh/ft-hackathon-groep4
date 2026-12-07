@@ -24,7 +24,7 @@ import { clearJoined, loadJoined, loadPlayerName, saveJoined } from "../playerSt
 import type { StrokeChunk } from "@/components/canvas/DrawCanvas";
 import { PlayerGameOver } from "./PlayerGameOver";
 import { PlayerRound } from "./PlayerRound";
-import { applyRoundMessage, type PhoneRound } from "./round";
+import { applyRoundMessage, loadRound, saveRound, type PhoneRound } from "./round";
 import { useWakeLock } from "./useWakeLock";
 
 const REALTIME_READY = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -33,6 +33,7 @@ const NAME_MAX = 20;
 const HOST_WAIT_MS = 5000;
 /** How long we try to connect before saying there is no connection. */
 const CONNECT_WAIT_MS = 8000;
+const SAVE_DELAY_MS = 500;
 
 function noopSubscribe() {
   return () => {};
@@ -66,7 +67,14 @@ function useTimedOut(active: boolean, ms: number) {
 
 function PlayerGame({ code }: { code: string }) {
   const [me, setMe] = useState<Player | null>(() => loadJoined(code));
-  const [round, setRound] = useState<PhoneRound | null>(null);
+  // A reload mid-round starts from what this tab saw last; the host's catch-up fills in the rest.
+  const [round, setRound] = useState<PhoneRound | null>(() => (loadJoined(code) ? loadRound(code) : null));
+
+  useEffect(() => {
+    // The drawer's strokes change it ±10 times a second: save at most twice a second.
+    const timer = setTimeout(() => saveRound(code, round), SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [code, round]);
 
   const onMessage = useCallback((msg: GameMessage) => {
     setRound((current) => applyRoundMessage(current, msg));
@@ -117,8 +125,11 @@ function PlayerGame({ code }: { code: string }) {
 
   const sendStroke = useCallback(
     (chunk: StrokeChunk) => {
-      if (!me || !REALTIME_READY) return;
-      send({ type: "stroke", drawerId: me.id, ...chunk });
+      if (!me) return;
+      const msg: GameMessage = { type: "stroke", drawerId: me.id, ...chunk };
+      // Kept here too (broadcasts don't come back), so a reload gives the drawer their drawing back.
+      setRound((current) => applyRoundMessage(current, msg));
+      if (REALTIME_READY) send(msg);
     },
     [me, send],
   );
@@ -143,6 +154,7 @@ function PlayerGame({ code }: { code: string }) {
 
   function leave() {
     clearJoined();
+    saveRound(code, null);
     setMe(null);
   }
 
