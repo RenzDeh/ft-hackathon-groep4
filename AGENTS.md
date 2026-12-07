@@ -43,6 +43,7 @@ Pictionary with a drone swarm, built in a 5 hour hackathon. The idea, game flow,
 - `cacheComponents` is on: reading `params` or other request data happens inside `<Suspense>`
 - Server Components by default; `"use client"` only where state, effects, Realtime, canvas or Three.js need it
 - Always work with Tailwind CSS 4; design tokens live in `web/src/app/globals.css`
+- Follow the design system in `design-system/` (read its `README.md` before building UI): colors, type, spacing and component rules come from there
 - Always check if a component already exists before making something new, and use that
 - All UI texts are in Dutch
 - `/play/[code]` is mobile first (touch, safe areas, no page scroll while drawing); `/host/[code]` is made for a projector (large text, readable from the back of the room)

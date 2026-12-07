@@ -18,6 +18,10 @@
 | `/host/[code]` | Hostscherm (projector) met 3D-zwerm |
 | `/admin` | Admin dashboard: swarms bouwen, drone-logs |
 
+## Design system
+
+Kleuren, typografie, spacing en componenten staan in [design-system/](design-system/README.md). Lees de README daar voor je UI bouwt.
+
 ## Supabase
 
 Voer [supabase/migrations/0001_init.sql](supabase/migrations/0001_init.sql) uit in de SQL editor van je Supabase-project. Dat maakt de tabellen `swarms`, `drones` en `drone_events`.
